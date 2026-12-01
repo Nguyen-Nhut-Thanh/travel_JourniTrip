@@ -1,0 +1,77 @@
+[
+  {
+    "index": 0,
+    "class_key": "ben_thanh_market",
+    "display_name": "Chợ Bến Thành"
+  },
+  {
+    "index": 1,
+    "class_key": "dragon_bridge",
+    "display_name": "Cầu Rồng"
+  },
+  {
+    "index": 2,
+    "class_key": "golden_bridge",
+    "display_name": "Cầu Vàng"
+  },
+  {
+    "index": 3,
+    "class_key": "hanoi_opera_house",
+    "display_name": "Nhà hát Lớn Hà Nội"
+  },
+  {
+    "index": 4,
+    "class_key": "ho_chi_minh_mausoleum",
+    "display_name": "Lăng Chủ tịch Hồ Chí Minh"
+  },
+  {
+    "index": 5,
+    "class_key": "japanese_covered_bridge",
+    "display_name": "Chùa Cầu Hội An"
+  },
+  {
+    "index": 6,
+    "class_key": "ngo_mon_gate",
+    "display_name": "Ngọ Môn Huế"
+  },
+  {
+    "index": 7,
+    "class_key": "one_pillar_pagoda",
+    "display_name": "Chùa Một Cột"
+  },
+  {
+    "index": 8,
+    "class_key": "reunification_palace",
+    "display_name": "Dinh Độc Lập"
+  },
+  {
+    "index": 9,
+    "class_key": "saigon_central_post_office",
+    "display_name": "Bưu điện Trung tâm Sài Gòn"
+  },
+  {
+    "index": 10,
+    "class_key": "saigon_notre_dame",
+    "display_name": "Nhà thờ Đức Bà Sài Gòn"
+  },
+  {
+    "index": 11,
+    "class_key": "temple_of_literature",
+    "display_name": "Văn Miếu – Quốc Tử Giám"
+  },
+  {
+    "index": 12,
+    "class_key": "the_huc_bridge",
+    "display_name": "Cầu Thê Húc"
+  },
+  {
+    "index": 13,
+    "class_key": "thien_mu_pagoda",
+    "display_name": "Chùa Thiên Mụ"
+  },
+  {
+    "index": 14,
+    "class_key": "truong_tien_bridge",
+    "display_name": "Cầu Trường Tiền"
+  }
+]

@@ -10,6 +10,9 @@ const nextConfig: NextConfig = {
   distDir: process.env.NEXT_BUILD_DIR || ".next",
   transpilePackages: ["shared"],
   allowedDevOrigins: ["nhutthanh.id.vn", "www.nhutthanh.id.vn", "127.0.0.1"],
+  experimental: {
+    proxyTimeout: 180_000,
+  },
   async rewrites() {
     const apiOrigin = (process.env.API_INTERNAL_URL || "http://127.0.0.1:4000").replace(/\/+$/, "");
     return [

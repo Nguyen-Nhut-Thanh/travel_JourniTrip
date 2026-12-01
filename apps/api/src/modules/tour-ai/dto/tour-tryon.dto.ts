@@ -16,4 +16,8 @@ export class VirtualTryOnDto {
   @IsOptional()
   @IsString()
   destinationBackdrop?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  useGptRefine?: boolean;
 }

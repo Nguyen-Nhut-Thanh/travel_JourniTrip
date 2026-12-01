@@ -1,0 +1,5 @@
+{
+  "enabled": false,
+  "ood_validated": false,
+  "reason": "No independently labelled OOD development/test set. Demo performs forced-choice classification only."
+}

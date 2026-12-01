@@ -86,6 +86,20 @@ function asResponse(reply: string, tours: AiChatTour[] = [], tourReference?: AiC
 
 type SearchResult = Awaited<ReturnType<AiChatTours["find"]>>[number];
 
+const ALLOWED_IMAGE_MIME = new Set(["image/jpeg", "image/jpg", "image/png", "image/webp"]);
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+
+type VisionRecognizePayload = {
+  identified: boolean;
+  source: "resnet50" | "openai_vision" | "none";
+  class_key?: string | null;
+  landmark_name: string;
+  city_province: string;
+  aliases: string[];
+  description: string;
+  confidence: number;
+};
+
 @Injectable()
 export class AiChatService {
   private readonly logger = new Logger(AiChatService.name);
@@ -226,6 +240,107 @@ export class AiChatService {
     const replyText = `${intro}\n\n${summaries.join("\n\n")}\n\n${outro}`;
 
     return asResponse(replyText, cards, target);
+  }
+
+  async askWithImage(file: Express.Multer.File | undefined, message?: string): Promise<AiChatResponse> {
+    if (!file || !file.buffer?.length) {
+      throw new BadRequestException("Vui lòng chọn một tệp ảnh hợp lệ.");
+    }
+    if (!ALLOWED_IMAGE_MIME.has(file.mimetype.toLowerCase())) {
+      throw new BadRequestException("Chỉ hỗ trợ ảnh định dạng JPEG, PNG hoặc WEBP.");
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+      throw new BadRequestException("Ảnh tải lên không được vượt quá 10 MB.");
+    }
+
+    const vision = await this.recognizeImage(file);
+    if (!vision.identified || !vision.landmark_name) {
+      const fallbackMsg =
+        vision.description ||
+        "Mình chưa nhận diện được địa danh cụ thể trong bức ảnh này. Bạn thử gửi ảnh rõ hơn hoặc nhắn tên địa điểm muốn tìm tour nhé!";
+      return asResponse(fallbackMsg);
+    }
+
+    const { matchType, tours } = await this.tours.findByLandmark(
+      vision.landmark_name,
+      vision.aliases ?? [],
+      vision.city_province ?? "",
+    );
+
+    const headerParts = [
+      `📸 Đây là **${vision.landmark_name}**${vision.city_province ? ` (${vision.city_province})` : ""}.`,
+      vision.description ? vision.description : "",
+    ].filter(Boolean);
+
+    const summaries = tours.map((c, i) => {
+      const details = [
+        c.duration,
+        c.transport ? `Di chuyển: ${c.transport}` : "",
+        c.departure_date
+          ? `Khởi hành: ${new Date(c.departure_date).toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}`
+          : "",
+      ].filter(Boolean).join(" • ");
+      const discountText = c.original_price && c.price != null && c.original_price > c.price
+        ? ` (tiết kiệm ${vnd.format(c.original_price - c.price)})`
+        : "";
+      const priceText = c.price != null ? vnd.format(c.price) : "Liên hệ";
+      return `${i + 1}. **${c.title}** (${details})\n   👉 Giá từ: **${priceText} / khách**${discountText}`;
+    });
+
+    const outro = `Bạn có thể bấm vào nút **...** trên thẻ tour bên dưới để chọn **Tư vấn** hoặc **Tính giá** nhanh nhé!`;
+    const userNote = message?.trim() ? "" : "";
+    void userNote;
+
+    if (matchType === "landmark") {
+      const intro = `Dưới đây là ${tours.length} tour có lịch trình tham quan **${vision.landmark_name}**:`;
+      return asResponse(
+        `${headerParts.join("\n")}\n\n${intro}\n\n${summaries.join("\n\n")}\n\n${outro}`,
+        tours,
+        tours.length === 1 ? referenceFor(tours[0]) : undefined,
+      );
+    }
+
+    if (matchType === "city") {
+      const notice = `Hiện tại bên JourniTrip chưa có tour nào tham quan địa điểm **${vision.landmark_name}**.`;
+      const cityIntro = `Tuy nhiên, bạn có thể tham khảo ${tours.length} tour cùng khu vực **${vision.city_province}** dưới đây:`;
+      return asResponse(
+        `${headerParts.join("\n")}\n\n${notice}\n${cityIntro}\n\n${summaries.join("\n\n")}\n\n${outro}`,
+        tours,
+        tours.length === 1 ? referenceFor(tours[0]) : undefined,
+      );
+    }
+
+    const emptyMsg = `Hiện tại bên JourniTrip chưa có tour nào tham quan địa điểm **${vision.landmark_name}**${vision.city_province ? ` hoặc khu vực ${vision.city_province}` : ""}. Bạn có thể hỏi mình về các điểm đến khác như Đà Lạt, Phú Quốc, Đà Nẵng, Hà Nội, Huế nhé!`;
+    return asResponse(`${headerParts.join("\n")}\n\n${emptyMsg}`);
+  }
+
+  private async recognizeImage(file: Express.Multer.File): Promise<VisionRecognizePayload> {
+    const origin = process.env.AI_SERVICE_URL?.trim().replace(/\/+$/, "");
+    const token = process.env.AI_SERVICE_TOKEN?.trim();
+    if (!origin || !token) {
+      throw new ServiceUnavailableException("Dịch vụ nhận diện ảnh AI chưa được cấu hình.");
+    }
+    try {
+      const formData = new FormData();
+      const blob = new Blob([new Uint8Array(file.buffer)], { type: file.mimetype || "image/jpeg" });
+      formData.append("image", blob, file.originalname || "landmark.jpg");
+
+      const response = await fetch(`${origin}/internal/vision/recognize`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        body: formData,
+        signal: AbortSignal.timeout(30_000),
+      });
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      return (await response.json()) as VisionRecognizePayload;
+    } catch (error) {
+      this.logger.warn(
+        `AI vision recognition failed (${error instanceof Error ? error.message : "unknown error"})`,
+      );
+      throw new ServiceUnavailableException("Dịch vụ nhận diện ảnh đang bận hoặc mất kết nối. Bạn thử lại sau nhé.");
+    }
   }
 
   private async interpret(message: string, previousQuestions: string[], recentTourCount: number, hasSelectedTour: boolean) {

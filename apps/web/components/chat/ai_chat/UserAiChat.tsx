@@ -1,8 +1,10 @@
 "use client";
 
 import { TourRecommendationCard } from "@/components/tour_cards/featured/UserTourRecommendationCard";
+import { getToken } from "@/lib/auth/client/session";
+import { API_BASE } from "@/lib/http/config";
 import { requestJson } from "@/lib/http/requestJson";
-import { Bot, LoaderCircle, Send, X } from "lucide-react";
+import { Bot, ImagePlus, LoaderCircle, Send, X } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { AiChatRequest, AiChatResponse, AiChatTourReference } from "shared";
@@ -30,6 +32,7 @@ const starters = [
 
 type Turn = {
   message: string;
+  imagePreview?: string;
   response: AiChatResponse;
 };
 
@@ -38,13 +41,17 @@ export function AiChatView(_: { onContactSupport?: () => void }) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [draft, setDraft] = useState("");
+  const [selectedImage, setSelectedImage] = useState<File | null>(null);
+  const [selectedPreview, setSelectedPreview] = useState("");
   const [pending, setPending] = useState("");
+  const [pendingImage, setPendingImage] = useState("");
   const [error, setError] = useState("");
   const [quotingTourId, setQuotingTourId] = useState<number | null>(null);
   const [adultCount, setAdultCount] = useState(2);
   const [childCount, setChildCount] = useState(0);
   const [infantCount, setInfantCount] = useState(0);
   const request = useRef<AbortController | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const timeline = useRef<HTMLDivElement>(null);
   const latest = turns.at(-1)?.response;
 
@@ -68,7 +75,8 @@ export function AiChatView(_: { onContactSupport?: () => void }) {
       if (turns.length === 0) {
         sessionStorage.removeItem(AI_CHAT_STORAGE_KEY);
       } else {
-        sessionStorage.setItem(AI_CHAT_STORAGE_KEY, JSON.stringify(turns.slice(-40)));
+        const serializable = turns.slice(-40).map(({ imagePreview: _img, ...rest }) => rest);
+        sessionStorage.setItem(AI_CHAT_STORAGE_KEY, JSON.stringify(serializable));
       }
     } catch {
       // ignore
@@ -81,40 +89,102 @@ export function AiChatView(_: { onContactSupport?: () => void }) {
 
   useEffect(() => () => request.current?.abort(), []);
 
+  function clearSelectedImage() {
+    if (selectedPreview) {
+      URL.revokeObjectURL(selectedPreview);
+    }
+    setSelectedImage(null);
+    setSelectedPreview("");
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  }
+
+  function handleSelectImage(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (!["image/jpeg", "image/jpg", "image/png", "image/webp"].includes(file.type)) {
+      setError("Chỉ hỗ trợ ảnh JPEG, PNG hoặc WEBP.");
+      event.target.value = "";
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setError("Ảnh tải lên không được vượt quá 10 MB.");
+      event.target.value = "";
+      return;
+    }
+    if (selectedPreview) {
+      URL.revokeObjectURL(selectedPreview);
+    }
+    setError("");
+    setSelectedImage(file);
+    setSelectedPreview(URL.createObjectURL(file));
+  }
+
   async function send(message: string, action?: AiChatRequest["action"], explicit?: AiChatTourReference) {
     const clean = message.trim();
-    if (!clean || request.current) return;
+    const imageFile = action ? null : selectedImage;
+    const imagePreviewUrl = action ? "" : selectedPreview;
+
+    if ((!clean && !imageFile) || request.current) return;
 
     const tourPage = pathname.match(/^\/tours\/([1-9]\d*)\/?$/);
     const currentTour = tourPage ? { tourId: Number(tourPage[1]) } : undefined;
     const controller = new AbortController();
     request.current = controller;
-    setPending(clean);
+    const displayMessage = clean || "Đây là địa điểm nào? Gợi ý tour giúp mình nhé.";
+    setPending(displayMessage);
+    setPendingImage(imagePreviewUrl);
     setError("");
     setDraft("");
+    if (imageFile) {
+      setSelectedImage(null);
+      setSelectedPreview("");
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
 
     try {
-      const response = await requestJson<AiChatResponse>("/ai/chat", {
-        method: "POST",
-        authMode: "auth",
-        body: {
-          message: clean,
-          action,
-          previousQuestions: turns.slice(-4).map((turn) => turn.message),
-          tourReference: explicit ?? latest?.tourReference ?? currentTour,
-          recentTours: latest?.tours.map((tour) => ({ tourId: tour.id, scheduleId: tour.schedule_id })),
-        } satisfies AiChatRequest,
-        signal: controller.signal,
-      });
-      setTurns((items) => [...items, { message: clean, response }]);
+      let response: AiChatResponse;
+      if (imageFile) {
+        const formData = new FormData();
+        formData.append("image", imageFile);
+        if (clean) formData.append("message", clean);
+        const token = getToken();
+        const res = await fetch(`${API_BASE}/ai/chat/image`, {
+          method: "POST",
+          headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+          body: formData,
+          signal: controller.signal,
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data) {
+          throw new Error(data?.message || "Không nhận diện được ảnh lúc này. Bạn thử lại nhé.");
+        }
+        response = data as AiChatResponse;
+      } else {
+        response = await requestJson<AiChatResponse>("/ai/chat", {
+          method: "POST",
+          authMode: "auth",
+          body: {
+            message: clean,
+            action,
+            previousQuestions: turns.slice(-4).map((turn) => turn.message),
+            tourReference: explicit ?? latest?.tourReference ?? currentTour,
+            recentTours: latest?.tours.map((tour) => ({ tourId: tour.id, scheduleId: tour.schedule_id })),
+          } satisfies AiChatRequest,
+          signal: controller.signal,
+        });
+      }
+      setTurns((items) => [...items, { message: displayMessage, imagePreview: imagePreviewUrl || undefined, response }]);
     } catch (err) {
       if (!controller.signal.aborted) {
         setError(err instanceof Error ? err.message : "Không gửi được câu hỏi. Bạn thử lại nhé.");
-        if (!action) setDraft(clean);
+        if (!action && clean) setDraft(clean);
       }
     } finally {
       request.current = null;
-      if (!controller.signal.aborted) setPending("");
+      if (!controller.signal.aborted) {
+        setPending("");
+        setPendingImage("");
+      }
     }
   }
 
@@ -139,11 +209,20 @@ export function AiChatView(_: { onContactSupport?: () => void }) {
             </div>
           </div>
         )}
-        {turns.map(({ message, response }, index) => (
+        {turns.map(({ message, imagePreview, response }, index) => (
           <div key={index} className="space-y-3">
-            <p className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-tr-sm bg-blue-700 px-3 py-2 text-sm text-white shadow-sm">
-              {message}
-            </p>
+            <div className="ml-auto flex w-fit max-w-[85%] flex-col items-end gap-1.5">
+              {imagePreview && (
+                <img
+                  src={imagePreview}
+                  alt="Ảnh địa điểm đã tải lên"
+                  className="max-h-44 max-w-full rounded-2xl border border-blue-200 object-cover shadow-sm"
+                />
+              )}
+              <p className="w-fit max-w-full whitespace-pre-wrap break-words rounded-2xl rounded-tr-sm bg-blue-700 px-3 py-2 text-sm text-white shadow-sm">
+                {message}
+              </p>
+            </div>
             <p className="whitespace-pre-wrap break-words rounded-2xl rounded-tl-sm bg-white p-3 text-sm leading-relaxed text-slate-800 shadow-sm border border-slate-100">
               {response.reply}
             </p>
@@ -295,30 +374,77 @@ export function AiChatView(_: { onContactSupport?: () => void }) {
         ))}
         {pending && (
           <div className="space-y-2">
-            <p className="ml-auto w-fit max-w-[85%] break-words rounded-2xl bg-blue-700 px-3 py-2 text-sm text-white shadow-sm">{pending}</p>
+            <div className="ml-auto flex w-fit max-w-[85%] flex-col items-end gap-1.5">
+              {pendingImage && (
+                <img
+                  src={pendingImage}
+                  alt="Đang nhận diện ảnh"
+                  className="max-h-44 max-w-full rounded-2xl border border-blue-200 object-cover opacity-85 shadow-sm"
+                />
+              )}
+              <p className="w-fit max-w-full break-words rounded-2xl bg-blue-700 px-3 py-2 text-sm text-white shadow-sm">{pending}</p>
+            </div>
             <p className="flex items-center gap-2 text-sm text-slate-600">
-              <LoaderCircle size={15} className="animate-spin text-blue-700" /> Đang tra cứu…
+              <LoaderCircle size={15} className="animate-spin text-blue-700" /> {pendingImage ? "Đang nhận diện địa điểm…" : "Đang tra cứu…"}
             </p>
           </div>
         )}
         {error && <p role="alert" className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-800">{error}</p>}
       </div>
       <div className="shrink-0 border-t border-slate-200 bg-white p-3">
+        {selectedPreview && (
+          <div className="mb-2 flex items-center gap-2 rounded-xl border border-blue-100 bg-blue-50/70 p-2">
+            <img
+              src={selectedPreview}
+              alt="Xem trước ảnh"
+              className="h-12 w-12 rounded-lg object-cover border border-blue-200"
+            />
+            <div className="min-w-0 flex-1 text-xs text-slate-700">
+              <p className="truncate font-medium">{selectedImage?.name}</p>
+              <p className="text-slate-500">Sẵn sàng nhận diện địa điểm</p>
+            </div>
+            <button
+              type="button"
+              onClick={clearSelectedImage}
+              aria-label="Xóa ảnh đã chọn"
+              className="rounded-lg p-1 text-slate-500 hover:bg-white hover:text-slate-800"
+            >
+              <X size={15} />
+            </button>
+          </div>
+        )}
         <form className="flex gap-2" onSubmit={(event) => {
           event.preventDefault();
           void send(draft);
         }}>
           <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            onChange={handleSelectImage}
+            className="hidden"
+          />
+          <button
+            type="button"
+            disabled={Boolean(pending)}
+            onClick={() => fileInputRef.current?.click()}
+            aria-label="Tải ảnh địa điểm"
+            title="Tải ảnh địa điểm để tìm tour"
+            className="rounded-xl border border-slate-300 bg-white px-2.5 text-slate-700 hover:bg-slate-50 disabled:opacity-40 transition-colors"
+          >
+            <ImagePlus size={18} />
+          </button>
+          <input
             value={draft}
             maxLength={1000}
             onChange={(event) => setDraft(event.target.value)}
             aria-label="Câu hỏi về tour"
-            placeholder="Nhập câu hỏi về tour..."
+            placeholder={selectedImage ? "Hỏi thêm về địa điểm trong ảnh (tùy chọn)..." : "Nhập câu hỏi hoặc tải ảnh địa điểm..."}
             className="min-w-0 flex-1 rounded-xl border border-slate-300 px-3 py-2 text-base focus-visible:outline-2 focus-visible:outline-blue-600 sm:text-sm"
           />
           <button
             type="submit"
-            disabled={!draft.trim() || Boolean(pending)}
+            disabled={(!draft.trim() && !selectedImage) || Boolean(pending)}
             aria-label="Gửi câu hỏi"
             className="rounded-xl bg-blue-700 px-3.5 text-white hover:bg-blue-800 shadow-sm disabled:opacity-40 transition-colors"
           ><Send size={17} /></button>

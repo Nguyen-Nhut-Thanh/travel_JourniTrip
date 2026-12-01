@@ -1,6 +1,7 @@
 "use client";
 
 import TourAmenities from "@/components/tour_detail/itinerary_and_experience/UserTourAmenities";
+import { UserTourCostumeTryOnSection } from "@/components/tour_detail/itinerary_and_experience/UserTourCostumeTryOnSection";
 import TourBookingCard from "@/components/tour_detail/hero_and_booking/UserTourBookingCard";
 import TourDepartureCalendar from "@/components/tour_detail/hero_and_booking/UserTourDepartureCalendar";
 import TourDetailHero from "@/components/tour_detail/hero_and_booking/UserTourDetailHero";
@@ -184,6 +185,9 @@ export default function TourDetailPage({
 
             {/* 4. Tiện ích nổi bật (Amenities) */}
             <TourAmenities key={`amenities-${tourId}`} amenities={tour.tour_amenities || []} />
+
+            {/* 4.5. Thử trang phục địa phương AI */}
+            <UserTourCostumeTryOnSection tour={tour} />
 
             {/* 5. Điểm nổi bật của chương trình (Tour Highlights) */}
             <TourHighlightsList />

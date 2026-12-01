@@ -1,0 +1,18 @@
+{
+  "weights": "IMAGENET1K_V2",
+  "resize_short_edge": 232,
+  "crop_size": 224,
+  "mean": [
+    0.485,
+    0.456,
+    0.406
+  ],
+  "std": [
+    0.229,
+    0.224,
+    0.225
+  ],
+  "exif_transpose": true,
+  "alpha_background": "white",
+  "color_mode": "RGB"
+}

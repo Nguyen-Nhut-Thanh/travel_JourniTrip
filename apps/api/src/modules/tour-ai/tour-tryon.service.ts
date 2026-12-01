@@ -49,11 +49,8 @@ export class TourTryOnService {
       costume_id: costume.costume_id,
       costume_name: costume.name,
       costume_image_url: costume.image_url,
-      costume_category: costume.category,
-      costume_keywords: costume.prompt_keywords,
-      gender: costume.gender,
-      destination_backdrop: dto.destinationBackdrop || tour?.name || null,
-      preserve_background: dto.preserveBackground ?? true,
+      cloth_type: costume.cloth_type || "overall",
+      use_gpt_refine: dto.useGptRefine ?? true,
     };
 
     try {
@@ -64,11 +61,11 @@ export class TourTryOnService {
         headers["Authorization"] = `Bearer ${token}`;
       }
 
-      const res = await fetch(`${origin}/try-on/generate`, {
+      const res = await fetch(`${origin}/api/try-on/generate`, {
         method: "POST",
         headers,
         body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(65_000),
+        signal: AbortSignal.timeout(180_000),
       });
 
       if (!res.ok) {

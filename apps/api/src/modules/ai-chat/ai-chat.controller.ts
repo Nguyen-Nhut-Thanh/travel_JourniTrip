@@ -1,4 +1,14 @@
-import { Body, Controller, HttpCode, Post, Req, UseGuards } from "@nestjs/common";
+import {
+  Body,
+  Controller,
+  HttpCode,
+  Post,
+  Req,
+  UploadedFile,
+  UseGuards,
+  UseInterceptors,
+} from "@nestjs/common";
+import { FileInterceptor } from "@nestjs/platform-express";
 import type { Request } from "express";
 import type { AuthenticatedUser } from "../../common/auth";
 import { OptionalJwtAuthGuard } from "../auth/optional-jwt.guard";
@@ -15,5 +25,15 @@ export class AiChatController {
   ask(@Body() body: AiChatDto, @Req() request: Request & { user?: AuthenticatedUser }) {
     return this.chat.ask(body, request.user?.isStaff ? undefined : request.user?.accountId);
   }
-}
 
+  @Post("image")
+  @HttpCode(200)
+  @UseGuards(OptionalJwtAuthGuard)
+  @UseInterceptors(FileInterceptor("image", { limits: { fileSize: 10 * 1024 * 1024 } }))
+  askWithImage(
+    @UploadedFile() file: Express.Multer.File,
+    @Body("message") message?: string,
+  ) {
+    return this.chat.askWithImage(file, message);
+  }
+}

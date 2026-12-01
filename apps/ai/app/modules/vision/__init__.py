@@ -1,12 +1,9 @@
-from app.modules.vision.schemas import (
-    VisionRecognizeRequest, VisionRecognizeResponse, LandmarkDetails
-)
-from app.modules.vision.vision_service import recognize_landmark
+from app.modules.vision.schemas import LandmarkCandidate, VisionRecognizeResponse
+from app.modules.vision.vision_service import recognize_landmark_bytes, warmup_predictor
 
 __all__ = [
-    "VisionRecognizeRequest",
+    "LandmarkCandidate",
     "VisionRecognizeResponse",
-    "LandmarkDetails",
-    "recognize_landmark",
+    "recognize_landmark_bytes",
+    "warmup_predictor",
 ]
-

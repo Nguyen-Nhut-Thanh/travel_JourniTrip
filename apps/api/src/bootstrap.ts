@@ -1,6 +1,7 @@
 import { INestApplication, Logger, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { IoAdapter } from '@nestjs/platform-socket.io';
+import { json, urlencoded } from 'express';
 import { prisma } from 'database';
 import { AppModule } from './app.module';
 import { getAllowedOrigins } from './config/urls';
@@ -9,6 +10,8 @@ export async function bootstrap(): Promise<void> {
     let app: INestApplication | undefined;
     try {
         app = await NestFactory.create(AppModule);
+        app.use(json({ limit: '15mb' }));
+        app.use(urlencoded({ extended: true, limit: '15mb' }));
         app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
         app.enableCors({ origin: getAllowedOrigins(), credentials: true });
         app.useWebSocketAdapter(new IoAdapter(app));

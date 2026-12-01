@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import type { TourAdminPayload, TourListParams, TourScheduleTemplate } from 'shared';
+import type { TourAdminPayload, TourCostumePayload, TourListParams, TourScheduleTemplate } from 'shared';
 import { matchesAdminTourSearch } from 'shared';
 import { requireFields } from "../../common/validation/payload";
 import { PrismaService } from '../../infrastructure/database/prisma.service';
@@ -74,6 +74,10 @@ export class ToursAdminService {
                 tour_policies: {
                     orderBy: { policy_id: 'asc' },
                 },
+                tour_costumes: {
+                    where: { is_active: true },
+                    orderBy: { costume_id: 'asc' },
+                },
                 ai_metadata: true,
             },
         });
@@ -97,6 +101,10 @@ export class ToursAdminService {
                 ...tour,
                 base_price: Number(tour.base_price),
                 single_room_surcharge: Number(tour.single_room_surcharge ?? 0),
+                tour_costumes: (tour.tour_costumes || []).map((c) => ({
+                    ...c,
+                    rental_price: Number(c.rental_price ?? 0),
+                })),
             },
         };
     }
@@ -144,12 +152,43 @@ export class ToursAdminService {
             })).filter(tour => matchesAdminTourSearch(tour, params.search ?? "")),
         };
     }
+    private normalizeCostumes(costumes?: TourCostumePayload[]) {
+        if (costumes === undefined) return undefined;
+        if (!Array.isArray(costumes)) {
+            throw new BadRequestException('Danh sách trang phục địa phương không hợp lệ.');
+        }
+        return costumes.map((item, idx) => {
+            const name = String(item.name ?? '').trim();
+            const imageUrl = String(item.image_url ?? '').trim();
+            const price = Number(item.rental_price ?? 0);
+            if (!name) throw new BadRequestException(`Trang phục #${idx + 1}: Vui lòng nhập tên trang phục.`);
+            if (!imageUrl) throw new BadRequestException(`Trang phục "${name}": Vui lòng tải lên ảnh trang phục.`);
+            if (!Number.isFinite(price) || price < 0) {
+                throw new BadRequestException(`Trang phục "${name}": Giá thuê phải là số không âm.`);
+            }
+            const clothType = item.cloth_type && ['overall', 'upper', 'lower'].includes(item.cloth_type)
+                ? item.cloth_type
+                : 'overall';
+            return {
+                costume_id: typeof item.costume_id === 'number' && item.costume_id > 0 ? item.costume_id : undefined,
+                name,
+                description: item.description ? String(item.description).trim() : null,
+                image_url: imageUrl,
+                rental_price: price,
+                rental_duration: item.rental_duration ? String(item.rental_duration).trim() : '1 ngày',
+                cloth_type: clothType,
+            };
+        });
+    }
+
     async create(body: TourAdminPayload) {
         const images = normalizeTourImages(body.images);
         const duration = normalizeTourDuration(body.duration_days, body.duration_nights === undefined ? 0 : body.duration_nights);
         const cutOffHours = normalizeCutOffHours(body.cut_off_hours);
         const summary = normalizeTourSummary(body.summary);
         const amenities = body.tour_amenities === undefined ? [] : normalizeAmenities(body.tour_amenities);
+        const hasLocalCostume = Boolean(body.has_local_costume);
+        const costumes = this.normalizeCostumes(body.costumes);
         requireFields(body as Record<string, unknown>, [
             'code',
             'name',
@@ -175,6 +214,7 @@ export class ToursAdminService {
                         departure_location: Number(body.departure_location),
                         transport_id: Number(body.transport_id),
                         status: body.status != null ? Number(body.status) : 1,
+                        has_local_costume: hasLocalCostume,
                         tour_amenities: { create: amenities },
                     },
                 });
@@ -209,6 +249,20 @@ export class ToursAdminService {
                         })),
                     });
                 }
+                if (hasLocalCostume && costumes && costumes.length > 0) {
+                    await tx.tour_costumes.createMany({
+                        data: costumes.map((c) => ({
+                            tour_id: tour.tour_id,
+                            name: c.name,
+                            description: c.description,
+                            image_url: c.image_url,
+                            rental_price: c.rental_price,
+                            rental_duration: c.rental_duration,
+                            cloth_type: c.cloth_type,
+                            is_active: true,
+                        })),
+                    });
+                }
                 if (body.vibes && Array.isArray(body.vibes) && body.vibes.length > 0) {
                     await tx.tour_ai_metadata.create({
                         data: {
@@ -237,6 +291,7 @@ export class ToursAdminService {
         const images = normalizeTourImages(body.images);
         const cutOffHours = normalizeCutOffHours(body.cut_off_hours);
         const summary = normalizeTourSummary(body.summary);
+        const costumes = this.normalizeCostumes(body.costumes);
         const amenities = body.tour_amenities === undefined ? undefined : normalizeAmenities(body.tour_amenities);
         const tour = await this.prisma.tours.findUnique({
             where: { tour_id: id },
@@ -299,6 +354,7 @@ export class ToursAdminService {
                             ? Number(body.departure_location)
                             : undefined,
                         transport_id: body.transport_id != null ? Number(body.transport_id) : undefined,
+                        has_local_costume: body.has_local_costume !== undefined ? Boolean(body.has_local_costume) : undefined,
                         tour_amenities: amenities === undefined ? undefined : {
                             deleteMany: {},
                             create: amenities,
@@ -342,6 +398,47 @@ export class ToursAdminService {
                             sort_order: index + 1,
                         })),
                     });
+                }
+                if (costumes !== undefined) {
+                    const keepIds = costumes
+                        .map((c) => c.costume_id)
+                        .filter((cid): cid is number => cid !== undefined);
+                    await tx.tour_costumes.updateMany({
+                        where: {
+                            tour_id: id,
+                            ...(keepIds.length > 0 ? { costume_id: { notIn: keepIds } } : {}),
+                        },
+                        data: { is_active: false },
+                    });
+                    for (const c of costumes) {
+                        if (c.costume_id) {
+                            await tx.tour_costumes.updateMany({
+                                where: { costume_id: c.costume_id, tour_id: id },
+                                data: {
+                                    name: c.name,
+                                    description: c.description,
+                                    image_url: c.image_url,
+                                    rental_price: c.rental_price,
+                                    rental_duration: c.rental_duration,
+                                    cloth_type: c.cloth_type,
+                                    is_active: true,
+                                },
+                            });
+                        } else {
+                            await tx.tour_costumes.create({
+                                data: {
+                                    tour_id: id,
+                                    name: c.name,
+                                    description: c.description,
+                                    image_url: c.image_url,
+                                    rental_price: c.rental_price,
+                                    rental_duration: c.rental_duration,
+                                    cloth_type: c.cloth_type,
+                                    is_active: true,
+                                },
+                            });
+                        }
+                    }
                 }
                 if (body.vibes !== undefined && Array.isArray(body.vibes)) {
                     const cleanVibes = body.vibes.map((v) => String(v).trim()).filter(Boolean);

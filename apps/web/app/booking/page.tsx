@@ -13,6 +13,7 @@ import type { PaymentMethod, TravelerForm, TravelerType, UserProfileLite, Vouche
 
 import { BookingContactForm } from "@/components/booking/create_booking/UserBookingContactForm";
 import { BookingExtraServices } from "@/components/booking/create_booking/UserBookingExtraServices";
+import { UserBookingCostumeRentals } from "@/components/booking/create_booking/UserBookingCostumeRentals";
 import { UserBookingPointsPayment } from "@/components/booking/create_booking/UserBookingPointsPayment";
 import { maxBookingPoints, MEMBERSHIP_POINTS_POLICY } from "shared";
 import { BookingOrderSummary } from "@/components/booking/create_booking/UserBookingOrderSummary";
@@ -104,6 +105,7 @@ function BookingContent() {
   const createdBookingId = useRef<number | null>(null);
   const [extraServices, setExtraServices] = useState<BookingExtraService[]>([]);
   const [selectedExtraIds, setSelectedExtraIds] = useState<string[]>([]);
+  const [selectedCostumes, setSelectedCostumes] = useState<Record<number, number>>({});
   const [extrasLoading, setExtrasLoading] = useState(true);
   const [extrasError, setExtrasError] = useState(false);
   async function loadExtras() {
@@ -188,8 +190,13 @@ function BookingContent() {
       childUnitPrice * childCount +
       infantUnitPrice * infantCount;
     const voucherDiscount = voucherResult?.discountAmount || 0;
-    const servicesTotal = extraServices.filter(service => selectedExtraIds.includes(service.id))
+    const extrasTotal = extraServices.filter(service => selectedExtraIds.includes(service.id))
       .reduce((total, service) => total + service.unit_price * (service.pricing_unit === "guest" ? adultCount + childCount + infantCount : 1), 0);
+    const costumesTotal = (tour?.tour_costumes || []).reduce((total, costume) => {
+      const qty = selectedCostumes[costume.costume_id] || 0;
+      return total + Number(costume.rental_price ?? 0) * qty;
+    }, 0);
+    const servicesTotal = extrasTotal + costumesTotal;
     const { tourDiscount, serviceDiscount } = membershipPrice(memberTier, subtotal, servicesTotal, voucherDiscount);
     const beforePoints = Math.max(subtotal + singleRoomSurcharge + servicesTotal - voucherDiscount - tourDiscount - serviceDiscount, 0);
     const pointsUsed = Math.min(requestedPoints, maxBookingPoints(beforePoints, memberPoints));
@@ -219,6 +226,8 @@ function BookingContent() {
     voucherResult,
     extraServices,
     selectedExtraIds,
+    selectedCostumes,
+    tour?.tour_costumes,
     memberTier, memberPoints, requestedPoints,
   ]);
 
@@ -366,6 +375,9 @@ function BookingContent() {
           single_room_surcharge: pricing.singleRoomSurcharge,
           single_room_count: pricing.singleRoomCount,
           additional_service_ids: selectedExtraIds,
+          costume_rentals: Object.entries(selectedCostumes)
+            .filter(([, qty]) => qty > 0)
+            .map(([id, quantity]) => ({ costume_id: Number(id), quantity })),
           points_to_use: pricing.pointsUsed,
         },
         customerId,
@@ -733,6 +745,12 @@ function BookingContent() {
 
             <BookingExtraServices services={extraServices} selectedIds={selectedExtraIds} onChange={setSelectedExtraIds}
               loading={extrasLoading} error={extrasError} onRetry={() => void loadExtras()} />
+
+            <UserBookingCostumeRentals
+              tour={tour}
+              selected={selectedCostumes}
+              onChange={setSelectedCostumes}
+            />
 
             {membershipError && <InlineNotice tone="error">Không thể tải ưu đãi hội viên. <button type="button" onClick={() => setMembershipRevision(value => value + 1)} className="underline">Thử lại</button></InlineNotice>}
             {voucherPickerOpen && getToken() && !customerId && <BookingMemberVouchers subtotal={pricing.subtotal} total={pricing.total} disabled={voucherLoading || submitting} selectedCode={voucherResult?.code ?? null} selectionError={voucherError} onSelect={handleApplyVoucher} onClose={() => setVoucherPickerOpen(false)} />}

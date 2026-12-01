@@ -254,6 +254,20 @@ export class ToursPublicService {
                 tour_type: true,
                 rating_avg: true,
                 rating_count: true,
+                has_local_costume: true,
+                tour_costumes: {
+                    where: { is_active: true },
+                    orderBy: { costume_id: 'asc' },
+                    select: {
+                        costume_id: true,
+                        name: true,
+                        description: true,
+                        image_url: true,
+                        rental_price: true,
+                        rental_duration: true,
+                        cloth_type: true,
+                    },
+                },
                 tour_amenities: { orderBy: { sort_order: 'asc' }, select: { amenity_id: true, kind: true, title: true, content: true, sort_order: true } },
                 cut_off_hours: true,
                 departure_locations: {
@@ -493,6 +507,12 @@ export class ToursPublicService {
 
         return {
             ...tour,
+            tour_costumes: tour.has_local_costume
+                ? (tour.tour_costumes || []).map((c: any) => ({
+                    ...c,
+                    rental_price: Number(c.rental_price ?? 0),
+                }))
+                : [],
             rating_avg: calculatedAvg,
             rating_count: reviewsCount,
             rating_breakdown,

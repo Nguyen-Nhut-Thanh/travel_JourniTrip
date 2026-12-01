@@ -196,6 +196,7 @@ export type PublicTourDetail = {
     tour_images: TourImage[];
     tour_destinations: TourDestinationItem[];
     tour_schedules: TourSchedule[];
+    has_local_costume?: boolean;
     tour_costumes?: TourCostume[];
     reviews: TourReview[];
     tour_policies?: TourPolicy[];
@@ -224,6 +225,8 @@ export type TourCostume = {
     image_url: string;
     prompt_keywords?: string | null;
     rental_price?: number | string | null;
+    rental_duration?: string | null;
+    cloth_type?: string | null;
     is_active?: boolean;
 };
 

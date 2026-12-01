@@ -3,6 +3,7 @@
 import { ScheduleManagement } from "@/components/schedules/schedule_table/AdminScheduleManagement";
 import { TourBasicInfoCard } from "@/components/tours/tour_editor/AdminTourBasicInfoCard";
 import { TourDetailsCard } from "@/components/tours/tour_editor/AdminTourDetailsCard";
+import { AdminTourCostumesCard } from "@/components/tours/tour_editor/AdminTourCostumesCard";
 import { TourSidebar } from "@/components/tours/tour_management/AdminTourSidebar";
 import { TourEditorShell } from "@/components/tours/tour_editor/AdminTourEditorShell";
 
@@ -106,6 +107,7 @@ export default function AdminTourDetailPage() {
         <div className="flex min-w-0 flex-col gap-4">
           <TourBasicInfoCard tour={tour} locations={locations} transports={transports} lockCoreFields={hasLockedCoreFields} onTourChange={updateTour} />
           <TourDetailsCard tour={tour} onTourChange={updateTour} />
+          <AdminTourCostumesCard tour={tour} onTourChange={updateTour} />
         </div>
         <TourSidebar tour={tour} saving={saving} success={saved} lockCoreFields={hasLockedCoreFields} onSave={handleSave} onTourChange={updateTour} />
       </div>

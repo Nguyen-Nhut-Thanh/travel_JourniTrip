@@ -11,14 +11,18 @@ import sys
 from typing import Literal
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, File, Header, HTTPException, UploadFile
 from langchain_openai import ChatOpenAI
 from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
 import uvicorn
 
 from app.api.routes import router
+from app.api.vision_routes import read_and_recognize
 from app.config import settings
 from app.database import close_database
+from app.modules.vision.schemas import VisionRecognizeResponse
+from app.modules.vision.vision_service import warmup_predictor
 from app.search.vector_store import close_index
 
 load_dotenv(Path(__file__).resolve().parents[2] / ".env")
@@ -118,6 +122,10 @@ def intent_model():
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    try:
+        await run_in_threadpool(warmup_predictor)
+    except Exception as exc:
+        logger.warning("Could not preload ResNet50 vision model: %s", exc)
     yield
     await close_index()
     await close_database()
@@ -322,6 +330,20 @@ async def interpret(
             getattr(exc, "status_code", None),
         )
         raise HTTPException(503, f"AI is temporarily unavailable: {exc}") from None
+
+
+@app.post("/internal/vision/recognize", response_model=VisionRecognizeResponse)
+async def internal_vision_recognize(
+    image: UploadFile = File(...),
+    authorization: str = Header(default=""),
+):
+    token = os.getenv("AI_SERVICE_TOKEN", "").strip()
+    if not token or not compare_digest(authorization.encode(), f"Bearer {token}".encode()):
+        raise HTTPException(401, "Unauthorized")
+    if capacity.locked():
+        raise HTTPException(429, "AI is busy")
+    async with capacity:
+        return await read_and_recognize(image)
 
 
 if __name__ == "__main__":

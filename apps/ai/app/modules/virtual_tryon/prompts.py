@@ -1,37 +1,19 @@
 """
-Prompts for AI Virtual Try-On using gpt-image-2.6-sunburst.
-Focuses on strict identity preservation, accurate garment drape, and cultural authenticity.
+Prompts for refining CatVTON virtual try-on outputs with gpt-2.6-sunburst-4k.
 """
 
-def build_tryon_prompt(
-    costume_name: str,
-    costume_keywords: str | None = None,
-    gender: str | None = "unisex",
-    destination_backdrop: str | None = None,
-    preserve_background: bool = True
-) -> str:
-    """
-    Constructs a high-precision prompt for gpt-image-2.6-sunburst virtual costume try-on.
-    """
-    gender_spec = f"for a {gender} subject" if gender and gender != "unisex" else "for the subject"
-    
-    costume_details = costume_name
-    if costume_keywords:
-        costume_details += f" ({costume_keywords})"
 
-    backdrop_instruction = (
-        "Preserve the original background and surroundings from the source photo."
-        if preserve_background or not destination_backdrop
-        else f"Place the subject seamlessly in the scenic travel setting of {destination_backdrop}, with matching atmospheric natural lighting and realistic depth of field."
+def build_tryon_refine_prompt(costume_name: str) -> str:
+    """
+    Instructs the multimodal image edit model how to use the 3 input images:
+    1) CatVTON draft output (pose and garment placement)
+    2) Original user photo (identity, face, hands, and original background)
+    3) Original costume photo (exact patterns, embroidery, colors, and fabric)
+    """
+    return (
+        f"You are given 3 reference images to produce one hyper-realistic virtual try-on photograph wearing '{costume_name}':\n"
+        "- Image 1 (CatVTON draft): Use this as the structural layout showing how the costume fits the person's pose.\n"
+        "- Image 2 (Original person photo): Strictly preserve the person's exact face, eyes, hair, skin tone, natural hands/fingers, and the original background.\n"
+        "- Image 3 (Original costume photo): Restore the exact colors, embroidery, collar/sleeve details, patterns, and fabric texture of this costume onto the person.\n"
+        "Fix any blurry textures, distorted hands, or color bleeding from Image 1 while keeping the result photorealistic and natural."
     )
-
-    prompt = (
-        f"Professional hyper-realistic photograph: Virtual Try-On of Vietnamese/regional local attire.\n"
-        f"Subject modification:\n"
-        f"1. Replace the person's existing clothing entirely with authentic {costume_details} {gender_spec}.\n"
-        f"2. Strict Facial & Identity Preservation: Keep the person's facial features, eyes, nose, mouth, expressions, skin tone, hairstyle, and body proportions completely identical to the source image.\n"
-        f"3. Garment Fidelity & Fit: The garment must naturally wrap and fit the subject's pose, shoulders, and posture with realistic fabric texture, intricate embroidery, natural wrinkles, and believable folds.\n"
-        f"4. Environment & Lighting: {backdrop_instruction}\n"
-        f"5. Quality: Ultra high resolution, 8k photographic detail, master portrait lighting, no distortions, no uncanny artifacts."
-    )
-    return prompt.strip()

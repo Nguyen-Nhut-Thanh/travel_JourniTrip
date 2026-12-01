@@ -1,6 +1,11 @@
+export type BookingCostumeRentalInput = {
+    costume_id: number;
+    quantity?: number;
+};
 export type BookingPayload = BookingBasePayload & {
     single_room_count?: number;
     additional_service_ids?: string[];
+    costume_rentals?: BookingCostumeRentalInput[];
 };
 export type BookingBasePayload = {
     points_to_use?: number;

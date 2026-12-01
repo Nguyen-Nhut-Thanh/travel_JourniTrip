@@ -1,123 +1,150 @@
 import base64
 import json
 import logging
-import httpx
-from asyncpg import Pool
+import os
+from threading import Lock
 
-from app.clients.gemini_client import call_gemini_vision
 from app.clients.openai_client import call_chat_completion
-from app.search.catalog import schedule_rows, tour_card, matches_destination
-from app.search.vector_store import semantic_tour_ids
-from app.schemas import Criteria
-from app.modules.vision.schemas import (
-    VisionRecognizeRequest, VisionRecognizeResponse, LandmarkDetails
-)
+from app.config import settings
+from app.modules.vision.landmark_model import LANDMARK_CITY_MAP, decode_image_bytes
+from app.modules.vision.predictor import LandmarkPredictor
 from app.modules.vision.prompts import VISION_LANDMARK_PROMPT
+from app.modules.vision.schemas import LandmarkCandidate, VisionRecognizeResponse
 
 logger = logging.getLogger(__name__)
 
+RESNET_CONFIDENCE_THRESHOLD = 0.55
+RESNET_GALLERY_SIM_THRESHOLD = 0.40
 
-async def recognize_landmark(db: Pool, request: VisionRecognizeRequest) -> VisionRecognizeResponse:
-    # 1. Obtain image bytes
-    image_bytes = None
-    mime_type = "image/jpeg"
+_predictor: LandmarkPredictor | None = None
+_predictor_lock = Lock()
 
-    if request.image_base64:
-        header_data = request.image_base64
-        if "base64," in header_data:
-            header, header_data = header_data.split("base64,", 1)
-            if "image/png" in header:
-                mime_type = "image/png"
-            elif "image/webp" in header:
-                mime_type = "image/webp"
-        image_bytes = base64.b64decode(header_data)
-    elif request.image_url:
-        async with httpx.AsyncClient(timeout=15.0) as client:
-            res = await client.get(request.image_url)
-            res.raise_for_status()
-            image_bytes = res.content
-            content_type = res.headers.get("content-type", "")
-            if content_type.startswith("image/"):
-                mime_type = content_type
-    else:
-        raise ValueError("Vui lòng cung cấp image_url hoặc image_base64.")
 
-    # 2. Invoke Vision model (Gemini or OpenAI)
-    raw_json = None
-    try:
-        # First attempt with Gemini Vision
-        raw_json = await call_gemini_vision(VISION_LANDMARK_PROMPT, image_bytes, mime_type=mime_type, timeout=25.0)
-    except Exception as gemini_err:
-        logger.info("Gemini Vision attempt failed, trying OpenAI vision: %s", gemini_err)
-        try:
-            b64_str = base64.b64encode(image_bytes).decode("utf-8")
-            messages = [
-                {
-                    "role": "user",
-                    "content": [
-                        {"type": "text", "text": VISION_LANDMARK_PROMPT},
-                        {
-                            "type": "image_url",
-                            "image_url": {"url": f"data:{mime_type};base64,{b64_str}"}
-                        }
-                    ]
-                }
-            ]
-            raw_json = await call_chat_completion(messages, timeout=25.0)
-        except Exception as openai_err:
-            logger.warning("OpenAI Vision also failed: %s", openai_err)
+def get_predictor() -> LandmarkPredictor:
+    global _predictor
+    if _predictor is None:
+        with _predictor_lock:
+            if _predictor is None:
+                device = os.getenv("AI_VISION_DEVICE", "auto")
+                _predictor = LandmarkPredictor(device=device)
+                logger.info(
+                    "Loaded ResNet50 landmark predictor (%s) on %s",
+                    _predictor.version,
+                    _predictor.device,
+                )
+    return _predictor
 
-    # 3. Parse landmark details
-    landmark = LandmarkDetails(
-        name="Địa danh du lịch",
-        city_province="Việt Nam",
-        description="Hình ảnh danh lam thắng cảnh du lịch tuyệt đẹp.",
-        highlights=["Tham quan khám phá", "Chụp ảnh lưu niệm"]
+
+def warmup_predictor() -> None:
+    """Preload the ResNet50 bundle during FastAPI startup."""
+    get_predictor()
+
+
+async def _fallback_openai_vision(image_bytes: bytes, mime_type: str) -> dict | None:
+    api_key = (
+        os.getenv("OPENAI_API_KEY", "").strip()
+        or settings.OPENAI_API_KEY.get_secret_value().strip()
     )
+    if not api_key:
+        logger.warning("OpenAI Vision fallback skipped: OPENAI_API_KEY is not configured")
+        return None
 
-    if raw_json:
-        try:
-            clean = raw_json.strip().replace("```json", "").replace("```", "").strip()
-            data = json.loads(clean)
-            landmark = LandmarkDetails(
-                name=data.get("name", "Địa danh du lịch"),
-                city_province=data.get("city_province", "Việt Nam"),
-                description=data.get("description", ""),
-                highlights=data.get("highlights", [])
-            )
-        except Exception as e:
-            logger.warning("Failed to parse vision response JSON: %s", e)
+    b64 = base64.b64encode(image_bytes).decode("utf-8")
+    messages = [
+        {
+            "role": "user",
+            "content": [
+                {"type": "text", "text": VISION_LANDMARK_PROMPT},
+                {"type": "image_url", "image_url": {"url": f"data:{mime_type};base64,{b64}"}},
+            ],
+        }
+    ]
+    try:
+        raw = await call_chat_completion(messages, timeout=25.0)
+        clean = raw.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
+        return json.loads(clean)
+    except Exception as exc:
+        logger.warning("OpenAI Vision fallback failed: %s", exc)
+        return None
 
-    # 4. Search tours matching this landmark / province in JourniTrip catalog
-    all_schedules = await schedule_rows(db, Criteria())
-    matched = []
-    
-    # Priority: match by city_province or landmark name
-    search_terms = [landmark.city_province, landmark.name]
-    for term in search_terms:
-        if term and term != "Việt Nam":
-            for row in all_schedules:
-                if matches_destination(term, row) and row not in matched:
-                    matched.append(row)
 
-    # If still not enough tours, use semantic search with landmark name
-    if len(matched) < 3 and landmark.name:
-        semantic_ids = await semantic_tour_ids(f"{landmark.name} {landmark.city_province}", limit=4)
-        for sid in semantic_ids:
-            row = next((r for r in all_schedules if r['tour_id'] == sid), None)
-            if row and row not in matched:
-                matched.append(row)
+async def recognize_landmark_bytes(
+    image_bytes: bytes,
+    mime_type: str = "image/jpeg",
+) -> VisionRecognizeResponse:
+    """Recognize a landmark using ResNet50 first, falling back to OpenAI Vision when uncertain."""
+    rgb_image = decode_image_bytes(image_bytes)
+    try:
+        predictor = get_predictor()
+        result = predictor.predict(rgb_image)
+    finally:
+        rgb_image.close()
 
-    tour_cards = [tour_card(r) for r in matched[:4]]
-    message = f"JourniTrip đã nhận diện địa danh: {landmark.name} ({landmark.city_province}). "
-    if tour_cards:
-        message += f"Tìm thấy {len(tour_cards)} tour phù hợp đang mở bán dưới đây!"
-    else:
-        message += "Hiện tại các tour đi qua địa danh này đang chuẩn bị mở đợt mới."
+    top = result["prediction"]
+    confidence = float(top["confidence"])
+    gallery_sim = float(result["gallery_similarity"])
+    candidates = [LandmarkCandidate(**c) for c in result["candidates"]]
+
+    if confidence >= RESNET_CONFIDENCE_THRESHOLD and gallery_sim >= RESNET_GALLERY_SIM_THRESHOLD:
+        meta = LANDMARK_CITY_MAP.get(top["class_key"], {})
+        city = str(meta.get("city_province", "Việt Nam"))
+        aliases = [str(a) for a in meta.get("aliases", [top["display_name"]])]
+        return VisionRecognizeResponse(
+            identified=True,
+            source="resnet50",
+            class_key=top["class_key"],
+            landmark_name=top["display_name"],
+            city_province=city,
+            aliases=aliases,
+            confidence=confidence,
+            gallery_similarity=gallery_sim,
+            model_version=result["model_version"],
+            candidates=candidates,
+            inference_ms=result["inference_ms"],
+        )
+
+    logger.info(
+        "ResNet50 uncertain (top=%s, conf=%.3f, sim=%.3f); trying OpenAI Vision fallback",
+        top["class_key"],
+        confidence,
+        gallery_sim,
+    )
+    fallback = await _fallback_openai_vision(image_bytes, mime_type)
+    if fallback and fallback.get("identified") and str(fallback.get("name", "")).strip():
+        name = str(fallback["name"]).strip()
+        city = str(fallback.get("city_province", "")).strip()
+        aliases = [str(a).strip() for a in fallback.get("aliases", []) if str(a).strip()]
+        if name not in aliases:
+            aliases.insert(0, name)
+        return VisionRecognizeResponse(
+            identified=True,
+            source="openai_vision",
+            class_key=None,
+            landmark_name=name,
+            city_province=city,
+            aliases=aliases,
+            description=str(fallback.get("description", "")).strip(),
+            confidence=confidence,
+            gallery_similarity=gallery_sim,
+            model_version=result["model_version"],
+            candidates=candidates,
+            inference_ms=result["inference_ms"],
+        )
 
     return VisionRecognizeResponse(
-        landmark=landmark,
-        matched_tours=tour_cards,
-        message=message
+        identified=False,
+        source="none",
+        class_key=None,
+        landmark_name="",
+        city_province="",
+        description=(
+            str(fallback.get("description", "")).strip()
+            if fallback
+            else "Chưa nhận diện chắc chắn địa danh trong bức ảnh này."
+        ),
+        confidence=confidence,
+        gallery_similarity=gallery_sim,
+        model_version=result["model_version"],
+        candidates=candidates,
+        inference_ms=result["inference_ms"],
     )
-

@@ -1,20 +1,21 @@
-VISION_LANDMARK_PROMPT = """Bạn là Chuyên gia Nhận diện Địa danh và Danh lam Thắng cảnh Du lịch (Việt Nam và Quốc tế).
-Hãy quan sát bức ảnh được cung cấp và xác định chính xác địa danh này.
+VISION_LANDMARK_PROMPT = """Bạn là chuyên gia nhận diện địa danh du lịch (Việt Nam và Quốc tế).
+Hãy quan sát bức ảnh và xác định địa danh/công trình/danh lam thắng cảnh nổi bật trong ảnh.
 
-Yêu cầu định dạng trả về duy nhất là JSON (không kèm markdown ```json bên ngoài):
-{{
-  "name": "Tên địa danh cụ thể (ví dụ: Chùa Cầu, Đỉnh Fansipan, Vịnh Hạ Long, Tháp Eiffel, Hồ Hoàn Kiếm, Bà Nà Hills...)",
-  "city_province": "Tỉnh/Thành phố hoặc Quốc gia tương ứng (ví dụ: Hội An, Sa Pa, Quảng Ninh, Hà Nội, Đà Nẵng, Tokyo, Paris...)",
-  "description": "Mô tả ngắn gọn khoảng 2-3 câu về nét đẹp, lịch sử hoặc đặc điểm nổi bật của địa danh này.",
-  "highlights": ["Điểm check-in đẹp", "Hoạt động thú vị nên thử", "Thời điểm đẹp nhất"]
-}}
+Chỉ trả về một JSON object duy nhất (không kèm markdown ```json):
+{
+  "identified": true,
+  "name": "Tên địa danh cụ thể bằng tiếng Việt (ví dụ: Vịnh Hạ Long, Đỉnh Fansipan, Phố cổ Hội An, Tháp Eiffel...)",
+  "city_province": "Tên tỉnh/thành phố hoặc quốc gia (ví dụ: Quảng Ninh, Sa Pa, Hội An, Đà Nẵng, Hà Nội, Hồ Chí Minh, Paris...)",
+  "aliases": ["Tên gọi khác hoặc tên tiếng Anh nếu phổ biến"],
+  "description": "Mô tả ngắn gọn 1-2 câu về nét đặc trưng của địa danh này."
+}
 
-Nếu không nhận diện được địa danh rõ ràng (ví dụ ảnh người, ảnh đồ ăn hoặc phong cảnh chung chung không xác định), hãy trả về:
-{{
-  "name": "Cảnh quan tự nhiên",
-  "city_province": "Việt Nam",
-  "description": "Bức ảnh thể hiện cảnh quan du lịch đẹp mắt.",
-  "highlights": ["Khám phá thiên nhiên", "Chụp ảnh lưu niệm"]
-}}
-"""
-
+Nếu bức ảnh KHÔNG phải là một địa danh/điểm du lịch có thể nhận diện rõ (ví dụ: ảnh chân dung, đồ ăn, vật nuôi, đồ vật, hoặc phong cảnh chung chung không xác định được nơi nào), hãy trả về:
+{
+  "identified": false,
+  "name": "",
+  "city_province": "",
+  "aliases": [],
+  "description": "Chưa xác định được địa danh cụ thể trong bức ảnh này."
+}
+""".strip()

@@ -1,5 +1,6 @@
 import type { TourPolicy } from "../../tours/models";
 import type { TourPolicyContentMap } from "../../tours/policies";
+import type { TourCostumePayload } from "./contracts";
 import type { TourScheduleSummary } from "./models";
 export type TourDetailForm = {
     name?: string;
@@ -27,6 +28,9 @@ export type TourDetailForm = {
     }[];
     tour_policies?: TourPolicy[];
     vibes?: string[];
+    has_local_costume?: boolean;
+    costumes?: TourCostumePayload[];
+    tour_costumes?: Array<TourCostumePayload & { costume_id: number }>;
     ai_metadata?: {
         vibes?: string[];
         ai_summary_pitch?: string | null;

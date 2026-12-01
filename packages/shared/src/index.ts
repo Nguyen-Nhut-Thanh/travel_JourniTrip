@@ -68,7 +68,7 @@ export { parseBookingNote, getCancelledBookingLabel, getCancelledBookingReason, 
 export type { SchedulePromotion, SaveSchedulePromotionPayload, SchedulePromotionSummary } from "./admin/schedules/promotions";
 export type { ScheduleBasicInfoCardProps, ScheduleItinerarySectionProps, ScheduleSidebarProps, ScheduleStartFieldsProps, ScheduleTablePanelProps, TourListPanelProps } from "./admin/schedules/props";
 export type { AdminHotel, HotelPayload, AdminHotelRoomType, RoomTypePayload, AdminTransport, TransportPayload, AdminProvider, ProviderPayload } from "./admin/services/models";
-export type { PolicyContentsPayload, TourAdminPayload, TourListParams } from "./admin/tours/contracts";
+export type { PolicyContentsPayload, TourAdminPayload, TourCostumePayload, TourListParams } from "./admin/tours/contracts";
 export type { TourDetailForm } from "./admin/tours/forms";
 export type { LocationOption, TourLike, TourScheduleSummary, ToursPageTour, TransportOption } from "./admin/tours/models";
 export type { TourBasicInfoCardProps, TourDetailsCardProps, TourPoliciesEditorProps, TourSidebarProps } from "./admin/tours/props";
@@ -96,7 +96,7 @@ export {
   calculateCancellationEstimate,
 } from "./booking/cancellation";
 export type { CancellationPolicyTier, CancellationEstimate, CancelBookingPayload } from "./booking/cancellation";
-export type { BookingBasePayload, BookingPayload } from "./booking/contracts";
+export type { BookingBasePayload, BookingCostumeRentalInput, BookingPayload } from "./booking/contracts";
 export type { BookingExtraService, PaymentMethod, PricingSummary, ScheduleConflict, TravelerForm, TravelerType } from "./booking/models";
 export type { BookingContactFormProps, BookingOrderSummaryProps, BookingPassengerCountsProps, BookingTourInfoCardProps, BookingTravelersListProps, BookingVoucherAndPaymentProps } from "./booking/props";
 export type { ChatAck, ChatContextInput, ChatManageInput, ChatMessagePage, ChatTypingEvent, ChatUpdate, JoinPayload, ReadPayload, SendPayload, TypingPayload } from "./chat/contracts";

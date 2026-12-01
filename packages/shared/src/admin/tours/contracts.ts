@@ -3,6 +3,15 @@ export type TourListParams = {
     status?: string;
 };
 export type PolicyContentsPayload = Record<string, string | null | undefined>;
+export type TourCostumePayload = {
+    costume_id?: number;
+    name: string;
+    description?: string | null;
+    image_url: string;
+    rental_price: number | string;
+    rental_duration?: string;
+    cloth_type?: "overall" | "upper" | "lower";
+};
 export type TourAdminPayload = {
     code?: string;
     name?: string;
@@ -17,6 +26,8 @@ export type TourAdminPayload = {
     departure_location?: number | string;
     transport_id?: number | string;
     status?: number | string | null;
+    has_local_costume?: boolean;
+    costumes?: TourCostumePayload[];
     tour_amenities?: import('../../tours/amenities').TourAmenity[];
     policy_contents?: PolicyContentsPayload;
     destinations?: Array<number | string>;

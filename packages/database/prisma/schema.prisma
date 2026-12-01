@@ -752,6 +752,7 @@ model tours {
   cut_off_hours       Int                 @default(24)
   rating_avg          Decimal             @default(0) @db.Decimal(3, 2)
   rating_count        Int                 @default(0)
+  has_local_costume   Boolean             @default(false)
   favorites           favorites[]
   reviews             reviews[]
   tour_destinations   tour_destinations[]
@@ -992,11 +993,13 @@ model tour_costumes {
   tour_id         Int
   name            String    @db.VarChar(150)
   category        String    @default("traditional") @db.VarChar(50)
+  cloth_type      String    @default("overall") @db.VarChar(20)
   gender          String    @default("unisex") @db.VarChar(10)
   description     String?   @db.Text
   image_url       String    @db.VarChar(500)
   prompt_keywords String?   @db.Text
   rental_price    Decimal?  @db.Decimal(12, 2)
+  rental_duration String    @default("1 ngày") @db.VarChar(50)
   is_active       Boolean   @default(true)
   created_at      DateTime  @default(now()) @db.Timestamp(6)
   updated_at      DateTime  @updatedAt @db.Timestamp(6)

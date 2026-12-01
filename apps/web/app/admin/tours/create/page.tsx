@@ -6,6 +6,7 @@ import { TourSidebar } from "@/components/tours/tour_management/AdminTourSidebar
 import { TourEditorShell } from "@/components/tours/tour_editor/AdminTourEditorShell";
 
 import { TourDetailsCard } from "@/components/tours/tour_editor/AdminTourDetailsCard";
+import { AdminTourCostumesCard } from "@/components/tours/tour_editor/AdminTourCostumesCard";
 import { getAdminTransports } from "@/lib/catalogs/admin/api";
 import { getAdminLocations } from "@/lib/locations/admin/api";
 import { createAdminTour } from "@/lib/tours/admin/api";
@@ -43,6 +44,8 @@ export default function AdminTourCreatePage() {
     policy_contents: {},
     cut_off_hours: 24 as number | undefined,
     vibes: [] as string[],
+    has_local_costume: false,
+    costumes: [] as import("shared").TourCostumePayload[],
   });
 
   useEffect(() => {
@@ -141,6 +144,7 @@ export default function AdminTourCreatePage() {
         <div className="flex min-w-0 flex-col gap-4">
           <TourBasicInfoCard mode="create" tour={form} locations={locations} transports={transports} onTourChange={setForm} />
           <TourDetailsCard tour={form} onTourChange={setForm} />
+          <AdminTourCostumesCard tour={form} onTourChange={setForm} />
         </div>
         <TourSidebar mode="create" tour={form} saving={saving} success={false} onSave={handleCreate} onTourChange={setForm} />
       </div>

@@ -178,6 +178,171 @@ export class AiChatTours {
     }).slice(0, 5);
   }
 
+  async findByLandmark(
+    landmarkName: string,
+    aliases: string[] = [],
+    cityProvince = "",
+  ): Promise<{ matchType: "landmark" | "city" | "none"; tours: AiChatTour[] }> {
+    const now = new Date();
+    const landmarkTerms = [...new Set([landmarkName, ...aliases].map(normalize).filter(Boolean))];
+    const cityTerm = normalize(cityProvince);
+
+    if (!landmarkTerms.length && !cityTerm) {
+      return { matchType: "none", tours: [] };
+    }
+
+    const schedules = await this.prisma.tour_schedules.findMany({
+      where: {
+        status: 1,
+        start_date: { gte: now },
+        quota: { gt: this.prisma.tour_schedules.fields.booked_count },
+        tours: { status: 1 },
+      },
+      orderBy: [{ start_date: "asc" }, { tour_schedule_id: "asc" }],
+      select: {
+        tour_schedule_id: true,
+        start_date: true,
+        price: true,
+        quota: true,
+        booked_count: true,
+        cover_image_url: true,
+        flash_deals: { where: { status: 1, start_date: { lte: now }, end_date: { gte: now } } },
+        schedule_promotions: true,
+        tour_schedule_prices: { select: { passenger_type: true, price: true } },
+        tour_itineraries: {
+          select: {
+            title: true,
+            content: true,
+            activities: {
+              select: {
+                title: true,
+                description: true,
+                location: { select: { name: true } },
+              },
+            },
+          },
+        },
+        tours: {
+          select: {
+            tour_id: true,
+            name: true,
+            summary: true,
+            description: true,
+            cut_off_hours: true,
+            duration_days: true,
+            duration_nights: true,
+            rating_avg: true,
+            rating_count: true,
+            transports: { select: { name: true } },
+            tour_images: {
+              orderBy: [{ is_cover: "desc" }, { sort_order: "asc" }],
+              take: 1,
+              select: { image_url: true },
+            },
+            tour_destinations: {
+              orderBy: { visit_order: "asc" },
+              select: {
+                locations: {
+                  select: {
+                    name: true,
+                    slug: true,
+                    locations: { select: { name: true } },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const landmarkByTour = new Map<number, { score: number; card: AiChatTour }>();
+    const cityByTour = new Map<number, { score: number; card: AiChatTour }>();
+
+    for (const schedule of schedules) {
+      const tour = schedule.tours;
+      if (schedule.start_date.getTime() - now.getTime() < tour.cut_off_hours * hour ||
+          schedule.quota - schedule.booked_count < 1) {
+        continue;
+      }
+
+      const locations = tour.tour_destinations.map(({ locations }) => locations);
+      const itineraryParts = schedule.tour_itineraries.flatMap((day) => [
+        day.title,
+        day.content,
+        ...day.activities.flatMap((a) => [a.title, a.description, a.location?.name]),
+      ]);
+      const itineraryText = normalize(itineraryParts.filter(Boolean).join(" "));
+      const destText = normalize(
+        locations.flatMap((l) => [l.name, l.slug, l.locations?.name]).filter(Boolean).join(" "),
+      );
+      const tourMetaText = normalize([tour.name, tour.summary, tour.description].filter(Boolean).join(" "));
+
+      let landmarkScore = 0;
+      for (const term of landmarkTerms) {
+        if (contains(itineraryText, term)) landmarkScore += 30;
+        if (contains(destText, term)) landmarkScore += 20;
+        if (contains(tourMetaText, term)) landmarkScore += 15;
+      }
+
+      const buildCard = (): AiChatTour => {
+        const pricing = calculateBookingTourPrice(schedule, { adults: 1, children: 0, infants: 0 }, now);
+        return {
+          id: tour.tour_id,
+          title: tour.name,
+          url: `/tours/${tour.tour_id}`,
+          image_url: schedule.cover_image_url ?? tour.tour_images[0]?.image_url,
+          price: pricing.adultPrice,
+          original_price: pricing.baseAdultPrice,
+          schedule_id: schedule.tour_schedule_id,
+          departure_date: schedule.start_date.toISOString(),
+          remaining_seats: Math.max(0, schedule.quota - schedule.booked_count),
+          rating: Number(tour.rating_avg),
+          rating_count: tour.rating_count,
+          duration: `${tour.duration_days} ngày ${tour.duration_nights} đêm`,
+          destination: locations.at(-1)?.name,
+          summary: plain(tour.summary) || undefined,
+          transport: tour.transports.name,
+        };
+      };
+
+      if (landmarkScore > 0) {
+        if (!landmarkByTour.has(tour.tour_id)) {
+          landmarkByTour.set(tour.tour_id, { score: landmarkScore, card: buildCard() });
+        }
+        continue;
+      }
+
+      if (cityTerm && !cityByTour.has(tour.tour_id)) {
+        let cityScore = 0;
+        if (contains(destText, cityTerm)) cityScore += 20;
+        if (contains(normalize(tour.name), cityTerm)) cityScore += 15;
+        if (contains(itineraryText, cityTerm)) cityScore += 10;
+        if (cityScore > 0) {
+          cityByTour.set(tour.tour_id, { score: cityScore, card: buildCard() });
+        }
+      }
+    }
+
+    if (landmarkByTour.size > 0) {
+      const tours = [...landmarkByTour.values()]
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 3)
+        .map((item) => item.card);
+      return { matchType: "landmark", tours };
+    }
+
+    if (cityByTour.size > 0) {
+      const tours = [...cityByTour.values()]
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 3)
+        .map((item) => item.card);
+      return { matchType: "city", tours };
+    }
+
+    return { matchType: "none", tours: [] };
+  }
+
   async advise(reference: AiChatTourReference, topic: TourIntent["topic"], policyKey: TourIntent["policy_key"]) {
     const now = new Date();
     const tour = await this.prisma.tours.findFirst({

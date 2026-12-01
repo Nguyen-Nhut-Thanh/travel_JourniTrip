@@ -586,9 +586,23 @@ export function BookingDetailModal({
                                 <td className="px-3 py-2 text-slate-900 font-semibold text-right">{money(row.quantity * row.price)}</td>
                               </tr>
                             ))}
-                          {extras.map((item, index) => (
+                          {extras.map((item: any, index) => (
                             <tr key={`${item.id}-${index}`}>
-                              <td className="px-3 py-2 text-slate-800 font-medium">{item.name}</td>
+                              <td className="px-3 py-2 text-slate-800 font-medium">
+                                <div className="flex items-center gap-2">
+                                  {item.image_url && (
+                                    <img
+                                      src={item.image_url}
+                                      alt={item.name}
+                                      className="h-8 w-8 rounded border border-slate-200 object-contain bg-slate-50 shrink-0"
+                                    />
+                                  )}
+                                  <span>
+                                    {item.name}
+                                    {item.rental_duration ? ` (${item.rental_duration})` : ""}
+                                  </span>
+                                </div>
+                              </td>
                               <td className="px-3 py-2 text-slate-600 text-center">{item.quantity}</td>
                               <td className="px-3 py-2 text-slate-600 text-right">{money(item.unit_price)}</td>
                               <td className="px-3 py-2 text-slate-900 font-semibold text-right">{money(item.amount)}</td>

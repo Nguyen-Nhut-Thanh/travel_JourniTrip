@@ -20,6 +20,16 @@ export function normalizeTourDetailForm(tourData: TourDetailForm | null | undefi
       tourData.tour_destinations?.map((destination) => destination.location_id) || [],
     images: tourData.tour_images?.map((image) => image.image_url) || [],
     vibes: (tourData as any).ai_metadata?.vibes || tourData.vibes || [],
+    has_local_costume: Boolean(tourData.has_local_costume),
+    costumes: (tourData.tour_costumes || []).map((c) => ({
+      costume_id: c.costume_id,
+      name: c.name,
+      description: c.description || "",
+      image_url: c.image_url,
+      rental_price: Number(c.rental_price ?? 0),
+      rental_duration: c.rental_duration || "1 ngày",
+      cloth_type: (c.cloth_type as "overall" | "upper" | "lower") || "overall",
+    })),
   };
 }
 

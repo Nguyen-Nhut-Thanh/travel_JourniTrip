@@ -475,6 +475,7 @@ export class BookingsService implements OnModuleInit, OnModuleDestroy {
                             name: true,
                             status: true,
                             cut_off_hours: true,
+                            has_local_costume: true,
                         },
                     },
                 },
@@ -520,6 +521,51 @@ export class BookingsService implements OnModuleInit, OnModuleDestroy {
                     );
             const singleRoomSurcharge = singleRoomUnit * singleRoomCount;
             const extras = priceBookingExtras(dto.additional_service_ids, totalGuests);
+            if (Array.isArray(dto.costume_rentals) && dto.costume_rentals.length > 0) {
+                if (!schedule.tours.has_local_costume) {
+                    throw new BadRequestException('Tour này không hỗ trợ thuê trang phục địa phương.');
+                }
+                const rentalRequests: Array<{ costume_id: number; quantity: number }> = dto.costume_rentals
+                    .map((item: { costume_id: number; quantity?: number }) => ({
+                        costume_id: Number(item.costume_id),
+                        quantity: Math.max(1, Math.floor(Number(item.quantity ?? 1))),
+                    }))
+                    .filter((item: { costume_id: number; quantity: number }) => Number.isSafeInteger(item.costume_id) && item.costume_id > 0);
+                if (rentalRequests.length > 0) {
+                    const dbCostumes = await tx.tour_costumes.findMany({
+                        where: {
+                            tour_id: schedule.tours.tour_id,
+                            is_active: true,
+                            costume_id: { in: rentalRequests.map((r) => r.costume_id) },
+                        },
+                    });
+                    const costumeMap = new Map<number, (typeof dbCostumes)[number]>(
+                        dbCostumes.map((c: (typeof dbCostumes)[number]) => [c.costume_id, c]),
+                    );
+                    for (const req of rentalRequests) {
+                        const costume = costumeMap.get(req.costume_id);
+                        if (!costume) {
+                            throw new BadRequestException('Trang phục địa phương đã chọn không tồn tại hoặc tạm ngưng áp dụng.');
+                        }
+                        const unitPrice = Number(costume.rental_price ?? 0);
+                        const amount = unitPrice * req.quantity;
+                        extras.items.push({
+                            id: `costume_${costume.costume_id}`,
+                            item_type: 'costume_rental',
+                            costume_id: costume.costume_id,
+                            name: `Thuê trang phục: ${costume.name}`,
+                            costume_name: costume.name,
+                            image_url: costume.image_url,
+                            rental_duration: costume.rental_duration || '1 ngày',
+                            pricing_unit: 'bộ',
+                            unit_price: unitPrice,
+                            quantity: req.quantity,
+                            amount,
+                        } as any);
+                        extras.total += amount;
+                    }
+                }
+            }
             let discountAmount = 0;
             let voucherId = null;
             let voucherUsageLimit = 0;
