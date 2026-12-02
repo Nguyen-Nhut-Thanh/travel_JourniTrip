@@ -12,7 +12,7 @@ import { FileInterceptor } from "@nestjs/platform-express";
 import type { Request } from "express";
 import type { AuthenticatedUser } from "../../common/auth";
 import { OptionalJwtAuthGuard } from "../auth/optional-jwt.guard";
-import { AiChatDto } from "./ai-chat.dto";
+import { AiChatDto, AiChatImageDto } from "./ai-chat.dto";
 import { AiChatService } from "./ai-chat.service";
 
 @Controller("ai/chat")
@@ -32,8 +32,8 @@ export class AiChatController {
   @UseInterceptors(FileInterceptor("image", { limits: { fileSize: 10 * 1024 * 1024 } }))
   askWithImage(
     @UploadedFile() file: Express.Multer.File,
-    @Body("message") message?: string,
+    @Body() body: AiChatImageDto,
   ) {
-    return this.chat.askWithImage(file, message);
+    return this.chat.askWithImage(file, body.message);
   }
 }

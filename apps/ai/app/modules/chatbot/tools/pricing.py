@@ -24,6 +24,7 @@ def calculate_tour_price(row: dict, criteria: Criteria) -> tuple[str, Decimal | 
     missing = []
     if children > 0:
         if child_price is not None:
+            child_price = discounted(child_price, row)
             c_sub = children * child_price
             total += c_sub
             lines.append(f"{children} trẻ em × {vnd(child_price)}")
@@ -43,11 +44,10 @@ def calculate_tour_price(row: dict, criteria: Criteria) -> tuple[str, Decimal | 
     if missing:
         ref_note = ""
         if "trẻ em" in missing:
-            est_child = (base_adult * Decimal("0.8")).quantize(Decimal("1E3"))
-            ref_note += f"\n(Tham khảo trẻ em ~80% vé người lớn: {children} × ~{vnd(est_child)})"
+            est_child = (base_adult * Decimal("0.5")).quantize(Decimal("1"))
+            ref_note += f"\n(Tạm tính trẻ em 50% vé người lớn: {children} × {vnd(est_child)}; cần nhân viên xác nhận)"
         if "em bé" in missing:
-            est_inf = (base_adult * Decimal("0.3")).quantize(Decimal("1E3"))
-            ref_note += f"\n(Tham khảo em bé ~30% vé người lớn: {infants} × ~{vnd(est_inf)})"
+            ref_note += "\n(Em bé tạm tính 0 đ; cần nhân viên xác nhận)"
 
         res_text = f"{breakdown}\nTạm tính phần đã có giá: {vnd(total)}. Đợt này chưa công bố giá cho {' và '.join(missing)}.{ref_note}"
         return res_text, total if total > 0 else None

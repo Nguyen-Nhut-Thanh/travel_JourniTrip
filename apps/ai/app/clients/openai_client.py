@@ -1,13 +1,17 @@
 import logging
 from functools import lru_cache
+from json import dumps
+from typing import TypeVar
 import httpx
 
 from fastapi import HTTPException
-from langchain_openai import ChatOpenAI, OpenAIEmbeddings
+from pydantic import BaseModel
 
 from app.config import settings
 
 logger = logging.getLogger(__name__)
+Model = TypeVar("Model", bound=BaseModel)
+_http_client: httpx.AsyncClient | None = None
 
 
 class OpenAIInvocationError(Exception):
@@ -23,8 +27,26 @@ def api_key() -> str:
     return key
 
 
+def base_url() -> str:
+    return settings.OPENAI_BASE_URL.strip().rstrip("/") or "https://api.openai.com/v1"
+
+
+def http_client() -> httpx.AsyncClient:
+    global _http_client
+    if _http_client is None or _http_client.is_closed:
+        _http_client = httpx.AsyncClient(limits=httpx.Limits(max_connections=16, max_keepalive_connections=8))
+    return _http_client
+
+
+async def close_http_client() -> None:
+    global _http_client
+    if _http_client is not None:
+        await _http_client.aclose()
+        _http_client = None
+
+
 async def call_chat_completion(messages: list[dict], timeout: float = 22.0) -> str:
-    url = f"{settings.OPENAI_BASE_URL}/chat/completions"
+    url = f"{base_url()}/chat/completions"
     headers = {
         "Authorization": f"Bearer {api_key()}",
         "Content-Type": "application/json"
@@ -32,29 +54,49 @@ async def call_chat_completion(messages: list[dict], timeout: float = 22.0) -> s
     payload = {
         "model": settings.AI_CHAT_MODEL,
         "messages": messages,
+        "temperature": 0.2,
     }
-    if settings.AI_CHAT_MODEL != 'gpt-6-luna':
-        payload["temperature"] = 0.2
 
-    async with httpx.AsyncClient(timeout=timeout) as client:
-        res = await client.post(url, headers=headers, json=payload)
+    try:
+        res = await http_client().post(url, headers=headers, json=payload, timeout=timeout)
         res.raise_for_status()
         data = res.json()
-        return data["choices"][0]["message"]["content"].strip()
+        content = data["choices"][0]["message"]["content"]
+        if not isinstance(content, str) or not content.strip():
+            raise ValueError("Missing model content")
+        return content.strip()
+    except httpx.HTTPStatusError as error:
+        raise OpenAIInvocationError(error.response.status_code) from None
+    except (httpx.RequestError, ValueError, KeyError, IndexError, TypeError):
+        raise OpenAIInvocationError(None) from None
+
+
+async def invoke_structured(schema: type[Model], system_prompt: str, human_content: str,
+                            timeout: float = 40.0) -> Model:
+    # JSON text works with the configured OpenAI-compatible gateways as well.
+    specification = dumps(schema.model_json_schema(), ensure_ascii=False)
+    raw = await call_chat_completion([
+        {"role": "system", "content": f"{system_prompt}\nTrả về duy nhất một JSON object theo schema, đủ các trường; không dùng Markdown.\n{specification}"},
+        {"role": "user", "content": human_content},
+    ], timeout=timeout)
+    text = raw.strip()
+    if text.startswith("```"):
+        text = text.removeprefix("```json").removeprefix("```").removesuffix("```").strip()
+    return schema.model_validate_json(text)
 
 
 @lru_cache(maxsize=1)
 def chat_model():
-    model = settings.AI_CHAT_MODEL
-    options = {} if model == 'gpt-6-luna' else {'temperature': 0.2}
-    return ChatOpenAI(model=model, api_key=api_key(), base_url=settings.OPENAI_BASE_URL,
-                      use_responses_api=False, timeout=30, max_retries=0, **options)
+    from langchain_openai import ChatOpenAI
+    return ChatOpenAI(model=settings.AI_CHAT_MODEL, api_key=api_key(), base_url=base_url(),
+                      use_responses_api=False, timeout=30, max_retries=0, temperature=0.2)
 
 
 @lru_cache(maxsize=1)
 def embedding_model():
+    from langchain_openai import OpenAIEmbeddings
     return OpenAIEmbeddings(model=settings.AI_EMBEDDING_MODEL, api_key=api_key(),
-                            base_url=settings.OPENAI_BASE_URL, request_timeout=12,
+                            base_url=base_url(), request_timeout=12,
                             max_retries=0, check_embedding_ctx_length=False)
 
 
@@ -69,7 +111,7 @@ async def call_image_tryon_edit(
     timeout: float = 90.0
 ) -> str:
     """
-    Call OpenAI Image API (e.g. gpt-2.6-sunburst-4k) via /images/edits.
+    Call OpenAI Image API (e.g. gpt-image-1) via /images/edits.
     When CatVTON draft + user photo + costume photo are all provided, sends them
     together as multipart `image[]` so the model can refine details from all 3 references.
     """

@@ -3,7 +3,7 @@ import {
   ArrayMaxSize, IsArray, IsIn, IsInt, IsObject, IsOptional, IsString,
   Max, MaxLength, Min, ValidateNested,
 } from "class-validator";
-import type { AiChatRequest } from "shared";
+import type { AiChatRequest, TourIntent } from "shared";
 
 const positiveId = 2_147_483_647;
 
@@ -49,5 +49,16 @@ export class AiChatDto implements AiChatRequest {
   @IsOptional()
   @IsIn(["advice", "quote", "offers"])
   action?: AiChatRequest["action"];
+
+  @IsOptional()
+  @IsObject()
+  context?: TourIntent;
+}
+
+export class AiChatImageDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  message?: string;
 }
 

@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import asyncio
 from contextlib import suppress
 from dataclasses import dataclass
@@ -7,8 +9,10 @@ import logging
 from pathlib import Path
 import tempfile
 from time import monotonic
+from typing import TYPE_CHECKING
 
-from langchain_community.vectorstores import FAISS
+if TYPE_CHECKING:
+    from langchain_community.vectorstores import FAISS
 import numpy as np
 
 from app.config import settings
@@ -56,7 +60,9 @@ def save_vectors(path: Path, signature: str, vectors: list[list[float]]) -> None
     with tempfile.NamedTemporaryFile('wb', dir=path.parent, delete=False, suffix='.tmp') as temporary:
         tmp_path = Path(temporary.name)
     try:
-        np.savez_compressed(tmp_path, hash=signature, rows=len(vectors), vectors=np.asarray(vectors, dtype=np.float32))
+        # Pass a file handle: a path ending in .tmp makes NumPy append .npz.
+        with tmp_path.open('wb') as output:
+            np.savez_compressed(output, hash=signature, rows=len(vectors), vectors=np.asarray(vectors, dtype=np.float32))
         tmp_path.replace(path)
     finally:
         with suppress(OSError):
@@ -65,7 +71,9 @@ def save_vectors(path: Path, signature: str, vectors: list[list[float]]) -> None
 
 def build_store(ids: list[int], documents: list[str], vectors: list[list[float]]):
     try:
-        return FAISS.from_texts(documents, embedding_model(), metadatas=[{'tour_id': id_} for id_ in ids])
+        from langchain_community.vectorstores import FAISS
+        return FAISS.from_embeddings(zip(documents, vectors), embedding_model(),
+                                     metadatas=[{'tour_id': id_} for id_ in ids])
     except Exception:
         logger.info("Native FAISS could not be loaded; using exact L2 search for this index")
         return FlatVectorIndex(ids=ids, vectors=np.asarray(vectors, dtype=np.float32))
@@ -95,7 +103,7 @@ async def index_tours() -> int:
     ids = [row['tour_id'] for row in rows]
     documents = [f"Tên tour: {row['name']}. Tóm tắt: {plain(row['summary'], 700)}. "
                  f"Mô tả: {plain(row['description'], 2400)}. Điểm đến: {row['locations'] or ''}." for row in rows]
-    signature = hashlib.sha256(json.dumps([settings.AI_EMBEDDING_MODEL, ids, documents], ensure_ascii=False).encode()).hexdigest()
+    signature = hashlib.sha256(json.dumps([settings.OPENAI_BASE_URL, settings.AI_EMBEDDING_MODEL, ids, documents], ensure_ascii=False).encode()).hexdigest()
     path = index_file()
     vectors = await asyncio.to_thread(load_vectors, path, signature, len(ids))
     if vectors is None:

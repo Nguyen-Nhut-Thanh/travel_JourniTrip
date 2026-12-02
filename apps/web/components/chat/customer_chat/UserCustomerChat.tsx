@@ -1,6 +1,6 @@
 "use client";
 
-import { AiChatView } from "@/components/chat/ai_chat/UserAiChat";
+import { AiChatView, type AiChatViewHandle } from "@/components/chat/ai_chat/UserAiChat";
 import { ChatComposer } from "@/components/chat/chat_share/SharedChatComposer";
 import { ChatReviewEditModal } from "@/components/reviews/customer_reviews/UserChatReviewEditModal";
 import { ChatTimeline } from "@/components/chat/chat_share/SharedChatTimeline";
@@ -11,7 +11,7 @@ import { disconnectSocket } from "@/lib/chat/socket";
 import { chatStatusLabel } from "@/lib/chat/support";
 import { useChatConversation } from "@/lib/chat/useChatConversation";
 import { useChatSession } from "@/lib/chat/useChatSession";
-import { Bot, Check, ChevronDown, Headset, MessageCircle, Minus, Sparkles, X } from "lucide-react";
+import { Bot, Check, ChevronDown, Headset, MessageCircle, Minus, RotateCcw, Sparkles, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
@@ -107,6 +107,7 @@ export function CustomerChat({ open, onOpenChange }: {
   onOpenChange: (open: boolean) => void;
 }) {
   const router = useRouter();
+  const aiChat = useRef<AiChatViewHandle>(null);
   const session = useChatSession();
   const [mode, setMode] = useState<ChatMode>(() => {
     if (typeof window !== "undefined") {
@@ -261,6 +262,15 @@ export function CustomerChat({ open, onOpenChange }: {
                     : "Hỗ trợ chuyến đi của bạn"}
               </p>
             </div>
+            {mode === "ai" && <button
+              type="button"
+              aria-label="Làm mới cuộc trò chuyện"
+              title="Làm mới cuộc trò chuyện"
+              onClick={() => aiChat.current?.reset()}
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10 text-blue-50 transition hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+            >
+              <RotateCcw size={18} aria-hidden="true" />
+            </button>}
             <button
               type="button"
               aria-label="Thu nhỏ chat"
@@ -272,7 +282,7 @@ export function CustomerChat({ open, onOpenChange }: {
           </header>
 
           <div className={`min-h-0 flex-1 flex-col overflow-hidden ${mode === "ai" ? "flex" : "hidden"}`}>
-            <AiChatView onContactSupport={() => setMode("staff")} />
+            <AiChatView ref={aiChat} />
           </div>
 
           <div className={`min-h-0 flex-1 flex-col overflow-hidden ${mode === "staff" ? "flex" : "hidden"}`}>

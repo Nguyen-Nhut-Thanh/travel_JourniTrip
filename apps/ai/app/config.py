@@ -1,24 +1,31 @@
 from pathlib import Path
 
+from dotenv import load_dotenv
 from pydantic import AliasChoices, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT = Path(__file__).resolve().parents[3]
 APP_DIR = Path(__file__).resolve().parents[1]
 
+# Ensure root .env updates take precedence over stale shell env vars during local dev.
+load_dotenv(ROOT / ".env", override=True)
+
 
 class Settings(BaseSettings):
     OPENAI_API_KEY: SecretStr = SecretStr("")
-    OPENAI_BASE_URL: str = "https://api.x-apikey.com/v1"
+    OPENAI_BASE_URL: str = "https://api.openai.com/v1"
     DATABASE_URL: SecretStr = SecretStr("")
     AI_HOST: str = "127.0.0.1"
     AI_PORT: int = 8000
+    AI_SERVICE_TOKEN: SecretStr = SecretStr("")
+    AI_MAX_CONCURRENT_REQUESTS: int = Field(default=8, ge=1, le=64)
     # Keep the existing internal names for RAG/index compatibility.
-    AI_CHAT_MODEL: str = Field(default="gpt-6-luna", validation_alias=AliasChoices("OPENAI_CHAT_MODEL", "AI_CHAT_MODEL"))
+    AI_CHAT_MODEL: str = Field(default="gpt-4o-mini", validation_alias=AliasChoices("OPENAI_CHAT_MODEL", "AI_CHAT_MODEL"))
     AI_EMBEDDING_MODEL: str = Field(default="text-embedding-3-small", validation_alias=AliasChoices("OPENAI_EMBEDDING_MODEL", "AI_EMBEDDING_MODEL"))
-    AI_TRYON_MODEL: str = Field(default="gpt-2.6-sunburst-4k", validation_alias=AliasChoices("OPENAI_TRYON_MODEL", "AI_TRYON_MODEL"))
+    AI_TRYON_MODEL: str = Field(default="gpt-image-1", validation_alias=AliasChoices("OPENAI_TRYON_MODEL", "AI_TRYON_MODEL"))
     CATVTON_API_URL: str = ""
     AI_INDEX_DIR: Path = APP_DIR / "data" / "faiss_index"
+    AI_INDEX_TTL_SECONDS: int = Field(default=300, ge=30, le=86400)
 
     model_config = SettingsConfigDict(env_file=ROOT / ".env", env_file_encoding="utf-8-sig", extra="ignore")
 

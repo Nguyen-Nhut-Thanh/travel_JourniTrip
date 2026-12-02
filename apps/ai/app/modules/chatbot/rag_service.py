@@ -15,7 +15,7 @@ from app.search.catalog import (
 )
 from app.search.vector_store import semantic_tour_ids
 from app.clients.openai_client import call_chat_completion
-from app.modules.chatbot.prompts import SYSTEM_PROMPT
+from app.modules.chatbot.prompts import RESPONSE_SYSTEM_PROMPT
 from app.modules.chatbot.tools import (
     calculate_tour_price, get_tour_promotions_and_vouchers,
     get_destination_knowledge, get_tour_details
@@ -34,7 +34,7 @@ async def run_advanced_rag(db: Pool, request: ChatRequest) -> ChatResponse:
 
     dest = parse_destination(request.message) if not (is_outbound or is_domestic) else None
     adults, children, infants = parse_counts(request.message)
-    budget = parse_budget(request.message)
+    budget = parse_budget(request.message) or request.criteria.budget
 
     # Intent detection
     intent = detect_query_intent(request.message, dest, is_outbound, is_domestic)
@@ -67,7 +67,12 @@ async def run_advanced_rag(db: Pool, request: ChatRequest) -> ChatResponse:
         target_schedule_id = request.focus or (request.previousScheduleIds[0] if request.previousScheduleIds else None)
 
     # 3. Retrieve tours (Hybrid Retrieval)
-    all_schedules = await schedule_rows(db, Criteria())
+    effective_criteria = request.criteria.model_copy(update={
+        "adults": adults if adults is not None else request.criteria.adults,
+        "children": children if children is not None else request.criteria.children,
+        "infants": infants if infants is not None else request.criteria.infants,
+    })
+    all_schedules = await schedule_rows(db, effective_criteria)
     dest_not_found = False
     tours = []
 
@@ -98,12 +103,16 @@ async def run_advanced_rag(db: Pool, request: ChatRequest) -> ChatResponse:
                     dest_not_found = bool(dest)
 
         if budget:
-            pool_to_filter = matched_rows if matched_rows else all_schedules
+            pool_to_filter = matched_rows if (is_outbound or is_domestic or effective_dest) else all_schedules
             matched_rows = [r for r in pool_to_filter if discounted(original_adult_price(r), r) <= budget]
 
         if matched_rows:
             search_query = dest or (request.message if not (is_outbound or is_domestic) else '')
-            semantic_ids = await semantic_tour_ids(search_query) if search_query else []
+            try:
+                semantic_ids = await semantic_tour_ids(search_query) if search_query else []
+            except Exception as error:
+                logger.warning("Semantic ranking unavailable (%s); using catalog matches", type(error).__name__)
+                semantic_ids = []
             sorted_rows = []
             for sid in semantic_ids:
                 row = next((r for r in matched_rows if r['tour_id'] == sid), None)
@@ -114,9 +123,30 @@ async def run_advanced_rag(db: Pool, request: ChatRequest) -> ChatResponse:
                     sorted_rows.append(r)
             tours = sorted_rows[:4]
         else:
-            tours = all_schedules[:3]
+            tours = [] if (dest or is_outbound or is_domestic or budget or request.criteria.destination) else all_schedules[:3]
 
     primary_tour = tours[0] if tours else None
+    cards = [tour_card(t) for t in tours]
+    updated_criteria = effective_criteria.model_copy(update={
+        "destination": dest or (None if is_outbound or is_domestic else request.criteria.destination),
+        "budget": budget,
+    })
+    if not tours:
+        return ChatResponse(
+            reply="Mình chưa tìm thấy tour phù hợp với các điều kiện này. Bạn thử đổi điểm đến, ngân sách hoặc ngày đi nhé.",
+            tours=[], criteria=updated_criteria, previousScheduleIds=[], topic="search",
+        )
+    if is_pricing_query and not target_schedule_id and len(tours) > 1:
+        return ChatResponse(
+            reply="Bạn muốn tính giá lịch khởi hành nào? Chọn một tour hoặc nói rõ số thứ tự trong danh sách nhé.",
+            tours=cards, criteria=updated_criteria, previousScheduleIds=[c.schedule_id for c in cards], topic="quote",
+        )
+    if is_pricing_query and not (adults or request.criteria.adults):
+        return ChatResponse(
+            reply="Bạn cho mình số người lớn, trẻ em và em bé để tính giá nhé.",
+            tours=cards, criteria=updated_criteria, previousScheduleIds=[c.schedule_id for c in cards],
+            focusedScheduleId=primary_tour['tour_schedule_id'], topic="quote",
+        )
 
     # 4. Run Tools & Gather Dynamic Knowledge
     extra_knowledge_parts = []
@@ -163,7 +193,8 @@ async def run_advanced_rag(db: Pool, request: ChatRequest) -> ChatResponse:
         details = await get_tour_details(db, primary_tour)
         itinerary_summary = "\n".join(f"- Ngày {d['day']}: {d['title']} (Hoạt động: {d['activities']})" for d in details['itinerary'][:5])
         hotels_summary = ", ".join(details['hotels']) or "Tiêu chuẩn du lịch"
-        extra_knowledge_parts.append(f"CHI TIẾT LỊCH TRÌNH ({primary_tour['name']}):\nLịch trình:\n{itinerary_summary}\nKhách sạn: {hotels_summary}")
+        policies = json.dumps(details['policies'], ensure_ascii=False)
+        extra_knowledge_parts.append(f"CHI TIẾT TOUR ({primary_tour['name']}):\nLịch trình:\n{itinerary_summary}\nKhách sạn: {hotels_summary}\nChính sách: {policies}")
 
     # 5. Format Context and Chat History
     context_data = [
@@ -183,10 +214,9 @@ async def run_advanced_rag(db: Pool, request: ChatRequest) -> ChatResponse:
     ]
 
     context_json = json.dumps(context_data, ensure_ascii=False)
-    history_lines = [f"Khách: {turn.question}\nTrợ lý: {turn.reply}" for turn in request.history[-4:]]
-    history_text = "\n---\n".join(history_lines) if history_lines else "(Chưa có lịch sử hội thoại trước đó)"
+    history_text = "Lịch sử được cung cấp theo vai trò riêng trong các tin nhắn tiếp theo."
 
-    final_system_prompt = SYSTEM_PROMPT.format(context=context_json, history=history_text)
+    final_system_prompt = RESPONSE_SYSTEM_PROMPT.format(context=context_json, history=history_text)
     if extra_knowledge_parts:
         final_system_prompt += "\n\nKIẾN THỨC & CÔNG CỤ HỖ TRỢ:\n" + "\n\n".join(extra_knowledge_parts)
         final_system_prompt += "\n\nHãy sử dụng đầy đủ các thông tin và kết quả tính toán trên để trả lời tự nhiên, thân thiện và giải đáp rõ ràng nhất cho khách."
@@ -216,15 +246,10 @@ async def run_advanced_rag(db: Pool, request: ChatRequest) -> ChatResponse:
         fallback_reply = "Dạ mình đã ghi nhận thông tin của bạn. Bạn tham khảo danh sách tour gợi ý bên dưới nhé!"
 
     reply = None
-    for attempt in range(2):
-        timeout_sec = 22.0 if attempt == 0 else 28.0
-        try:
-            candidate = await call_chat_completion(messages, timeout=timeout_sec)
-            if candidate:
-                reply = candidate
-                break
-        except Exception as error:
-            logger.warning("OpenAI response generation attempt %d: %s", attempt + 1, type(error).__name__)
+    try:
+        reply = await call_chat_completion(messages, timeout=25.0)
+    except Exception as error:
+        logger.warning("Chat response generation unavailable (%s)", type(error).__name__)
 
     if not reply:
         reply = fallback_reply
@@ -235,13 +260,12 @@ async def run_advanced_rag(db: Pool, request: ChatRequest) -> ChatResponse:
     reply = reply.strip()
 
     cards = [tour_card(t) for t in tours]
-    new_criteria = Criteria(
-        destination=dest or request.criteria.destination,
+    new_criteria = updated_criteria.model_copy(update=dict(
         adults=crit_adults,
         children=crit_children,
         infants=crit_infants,
-        budget=budget or request.criteria.budget
-    )
+        budget=budget,
+    ))
     focused_id = primary_tour['tour_schedule_id'] if primary_tour else None
     topic = 'quote' if is_pricing_query else ('destination' if dest else 'search')
 

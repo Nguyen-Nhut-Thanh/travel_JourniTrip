@@ -7,6 +7,7 @@
     "dev": "node run.mjs dev",
     "start": "node run.mjs start",
     "index": "node run.mjs index",
-    "test": "node run.mjs test"
+    "test": "node run.mjs test",
+    "test:chatbot": "node run.mjs test:chatbot"
   }
 }

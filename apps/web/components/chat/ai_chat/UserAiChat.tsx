@@ -4,25 +4,12 @@ import { TourRecommendationCard } from "@/components/tour_cards/featured/UserTou
 import { getToken } from "@/lib/auth/client/session";
 import { API_BASE } from "@/lib/http/config";
 import { requestJson } from "@/lib/http/requestJson";
-import { Bot, ImagePlus, LoaderCircle, Send, X } from "lucide-react";
+import { AiChatReply } from "./AiChatReply";
+import { AI_CHAT_STORAGE_PREFIX, MAX_AI_CHAT_TURNS, aiChatStorageKey, parseAiChatTurns, type AiChatTurn as Turn } from "@/lib/chat/ai-session";
+import { Bot, ImagePlus, LoaderCircle, RotateCcw, Send, X } from "lucide-react";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import type { AiChatRequest, AiChatResponse, AiChatTourReference } from "shared";
-
-const AI_CHAT_STORAGE_KEY = "journitrip_ai_chat_turns_v1";
-
-function readStoredTurns(): Turn[] {
-  if (typeof window === "undefined") return [];
-  try {
-    const raw = sessionStorage.getItem(AI_CHAT_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed)) return parsed;
-  } catch {
-    // ignore
-  }
-  return [];
-}
 
 const starters = [
   { label: "Tìm tour Đà Lạt", message: "Tìm tour Đà Lạt 3 ngày dưới 4 triệu/người" },
@@ -30,13 +17,9 @@ const starters = [
   { label: "Ưu đãi hiện có", message: "Xem ưu đãi hiện có", action: "offers" },
 ] satisfies { label: string; message: string; action?: AiChatRequest["action"] }[];
 
-type Turn = {
-  message: string;
-  imagePreview?: string;
-  response: AiChatResponse;
-};
+export type AiChatViewHandle = { reset: () => void };
 
-export function AiChatView(_: { onContactSupport?: () => void }) {
+export const AiChatView = forwardRef<AiChatViewHandle>(function AiChatView(_props, ref) {
   const pathname = usePathname();
   const [turns, setTurns] = useState<Turn[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -54,29 +37,43 @@ export function AiChatView(_: { onContactSupport?: () => void }) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const timeline = useRef<HTMLDivElement>(null);
   const latest = turns.at(-1)?.response;
+  const storageKey = useRef(`${AI_CHAT_STORAGE_PREFIX}guest`);
+  const objectUrls = useRef(new Set<string>());
 
   useEffect(() => {
-    // Discard history saved before conversations were scoped to a browser tab.
-    try {
-      localStorage.removeItem(AI_CHAT_STORAGE_KEY);
-    } catch {
-      // ignore
+    function loadSession() {
+      const nextKey = aiChatStorageKey(getToken());
+      if (storageKey.current !== nextKey) {
+        request.current?.abort();
+        request.current = null;
+        setPending(""); setPendingImage(""); setDraft(""); setError("");
+        clearSelectedImage();
+      }
+      storageKey.current = nextKey;
+      try {
+        localStorage.removeItem("journitrip_ai_chat_turns_v1");
+        sessionStorage.removeItem("journitrip_ai_chat_turns_v1");
+        setTurns(parseAiChatTurns(sessionStorage.getItem(nextKey)));
+      } catch { setTurns([]); }
+      setLoaded(true);
     }
-    const stored = readStoredTurns();
-    if (stored.length > 0) {
-      setTurns(stored);
-    }
-    setLoaded(true);
+    loadSession();
+    window.addEventListener("auth-change", loadSession);
+    return () => {
+      window.removeEventListener("auth-change", loadSession);
+      request.current?.abort();
+      objectUrls.current.forEach(url => URL.revokeObjectURL(url));
+    };
   }, []);
 
   useEffect(() => {
     if (!loaded) return;
     try {
       if (turns.length === 0) {
-        sessionStorage.removeItem(AI_CHAT_STORAGE_KEY);
+        sessionStorage.removeItem(storageKey.current);
       } else {
-        const serializable = turns.slice(-40).map(({ imagePreview: _img, ...rest }) => rest);
-        sessionStorage.setItem(AI_CHAT_STORAGE_KEY, JSON.stringify(serializable));
+        const serializable = turns.slice(-MAX_AI_CHAT_TURNS).map(({ imagePreview: _img, ...rest }) => rest);
+        sessionStorage.setItem(storageKey.current, JSON.stringify(serializable));
       }
     } catch {
       // ignore
@@ -87,7 +84,20 @@ export function AiChatView(_: { onContactSupport?: () => void }) {
     if (timeline.current) timeline.current.scrollTop = timeline.current.scrollHeight;
   }, [turns, pending, error]);
 
-  useEffect(() => () => request.current?.abort(), []);
+  useEffect(() => {
+    const visible = new Set([selectedPreview, pendingImage, ...turns.map(turn => turn.imagePreview)]);
+    for (const url of objectUrls.current) {
+      if (!visible.has(url)) { URL.revokeObjectURL(url); objectUrls.current.delete(url); }
+    }
+  }, [selectedPreview, pendingImage, turns]);
+
+  function resetConversation() {
+    request.current?.abort(); request.current = null;
+    setTurns([]); setPending(""); setPendingImage(""); setDraft(""); setError("");
+    setQuotingTourId(null); clearSelectedImage();
+  }
+
+  useImperativeHandle(ref, () => ({ reset: resetConversation }));
 
   function clearSelectedImage() {
     if (selectedPreview) {
@@ -116,7 +126,9 @@ export function AiChatView(_: { onContactSupport?: () => void }) {
     }
     setError("");
     setSelectedImage(file);
-    setSelectedPreview(URL.createObjectURL(file));
+    const preview = URL.createObjectURL(file);
+    objectUrls.current.add(preview);
+    setSelectedPreview(preview);
   }
 
   async function send(message: string, action?: AiChatRequest["action"], explicit?: AiChatTourReference) {
@@ -124,12 +136,13 @@ export function AiChatView(_: { onContactSupport?: () => void }) {
     const imageFile = action ? null : selectedImage;
     const imagePreviewUrl = action ? "" : selectedPreview;
 
-    if ((!clean && !imageFile) || request.current) return;
+    if (!loaded || (!clean && !imageFile) || request.current) return;
 
     const tourPage = pathname.match(/^\/tours\/([1-9]\d*)\/?$/);
     const currentTour = tourPage ? { tourId: Number(tourPage[1]) } : undefined;
     const controller = new AbortController();
     request.current = controller;
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(imageFile ? 90_000 : 55_000)]);
     const displayMessage = clean || "Đây là địa điểm nào? Gợi ý tour giúp mình nhé.";
     setPending(displayMessage);
     setPendingImage(imagePreviewUrl);
@@ -152,7 +165,7 @@ export function AiChatView(_: { onContactSupport?: () => void }) {
           method: "POST",
           headers: token ? { Authorization: `Bearer ${token}` } : undefined,
           body: formData,
-          signal: controller.signal,
+          signal,
         });
         const data = await res.json().catch(() => null);
         if (!res.ok || !data) {
@@ -168,20 +181,23 @@ export function AiChatView(_: { onContactSupport?: () => void }) {
             action,
             previousQuestions: turns.slice(-4).map((turn) => turn.message),
             tourReference: explicit ?? latest?.tourReference ?? currentTour,
-            recentTours: latest?.tours.map((tour) => ({ tourId: tour.id, scheduleId: tour.schedule_id })),
+            context: explicit && explicit.tourId !== latest?.tourReference?.tourId ? undefined : latest?.context,
+            recentTours: latest?.recentTours ?? latest?.tours.map((tour) => ({ tourId: tour.id, scheduleId: tour.schedule_id })),
           } satisfies AiChatRequest,
-          signal: controller.signal,
+          signal,
         });
       }
-      setTurns((items) => [...items, { message: displayMessage, imagePreview: imagePreviewUrl || undefined, response }]);
+      if (!controller.signal.aborted) {
+        setTurns((items) => [...items, { message: displayMessage, imagePreview: imagePreviewUrl || undefined, response }].slice(-MAX_AI_CHAT_TURNS));
+      }
     } catch (err) {
       if (!controller.signal.aborted) {
-        setError(err instanceof Error ? err.message : "Không gửi được câu hỏi. Bạn thử lại nhé.");
+        setError(err instanceof Error && err.name === "TimeoutError" ? "Tra cứu mất nhiều thời gian. Bạn thử lại nhé." : err instanceof Error ? err.message : "Không gửi được câu hỏi. Bạn thử lại nhé.");
         if (!action && clean) setDraft(clean);
       }
     } finally {
-      request.current = null;
-      if (!controller.signal.aborted) {
+      if (request.current === controller) {
+        request.current = null;
         setPending("");
         setPendingImage("");
       }
@@ -223,10 +239,8 @@ export function AiChatView(_: { onContactSupport?: () => void }) {
                 {message}
               </p>
             </div>
-            <p className="whitespace-pre-wrap break-words rounded-2xl rounded-tl-sm bg-white p-3 text-sm leading-relaxed text-slate-800 shadow-sm border border-slate-100">
-              {response.reply}
-            </p>
-            {(response.reply.includes("số người lớn") || response.reply.includes("người lớn, trẻ em")) && (
+            <AiChatReply text={response.reply} />
+            {response.nextAction === "party" && index === turns.length - 1 && (
               <div className="flex flex-wrap gap-1.5 px-1">
                 {[
                   { label: "1 người lớn", msg: "1 người lớn" },
@@ -238,7 +252,7 @@ export function AiChatView(_: { onContactSupport?: () => void }) {
                     key={label}
                     type="button"
                     disabled={Boolean(pending)}
-                    onClick={() => void send(msg, "quote", response.tourReference)}
+                    onClick={() => void send(msg, response.context?.intent === "search" ? undefined : "quote", response.tourReference)}
                     className="rounded-full border border-blue-200 bg-white px-2.5 py-1 text-xs font-semibold text-blue-800 hover:bg-blue-50 shadow-sm disabled:opacity-50"
                   >
                     {label}
@@ -439,7 +453,7 @@ export function AiChatView(_: { onContactSupport?: () => void }) {
             maxLength={1000}
             onChange={(event) => setDraft(event.target.value)}
             aria-label="Câu hỏi về tour"
-            placeholder={selectedImage ? "Hỏi thêm về địa điểm trong ảnh (tùy chọn)..." : "Nhập câu hỏi hoặc tải ảnh địa điểm..."}
+            placeholder={selectedImage ? "Ngân sách, ngày đi, số khách (tùy chọn)..." : "Nhập câu hỏi hoặc tải ảnh địa điểm..."}
             className="min-w-0 flex-1 rounded-xl border border-slate-300 px-3 py-2 text-base focus-visible:outline-2 focus-visible:outline-blue-600 sm:text-sm"
           />
           <button
@@ -452,7 +466,7 @@ export function AiChatView(_: { onContactSupport?: () => void }) {
       </div>
     </div>
   );
-}
+});
 
 type Props = {
   open: boolean;
@@ -460,7 +474,8 @@ type Props = {
   onContactSupport: () => void;
 };
 
-export function UserAiChat({ open, onOpenChange, onContactSupport }: Props) {
+export function UserAiChat({ open, onOpenChange }: Props) {
+  const aiChat = useRef<AiChatViewHandle>(null);
   return (
     <div className="fixed bottom-4 right-[5.5rem] z-[119] sm:right-[10.75rem]">
       {open && (
@@ -471,11 +486,14 @@ export function UserAiChat({ open, onOpenChange, onContactSupport }: Props) {
           <header className="flex shrink-0 items-center gap-3 bg-[#11459c] px-4 py-3 text-white">
             <Bot aria-hidden="true" size={24} />
             <h2 id="journitrip-ai-title" className="flex-1 font-bold">Trợ lý AI JourniTrip</h2>
+            <button type="button" aria-label="Làm mới cuộc trò chuyện" title="Làm mới cuộc trò chuyện" onClick={() => aiChat.current?.reset()} className="rounded-lg p-1.5 hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70">
+              <RotateCcw size={18} aria-hidden="true" />
+            </button>
             <button type="button" aria-label="Đóng trợ lý AI" onClick={() => onOpenChange(false)} className="rounded-lg p-1.5 hover:bg-white/15">
               <X size={19} />
             </button>
           </header>
-          <AiChatView onContactSupport={onContactSupport} />
+          <AiChatView ref={aiChat} />
         </section>
       )}
       <button

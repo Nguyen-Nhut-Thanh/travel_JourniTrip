@@ -11,6 +11,7 @@ const executable = process.env.AI_PYTHON || (localPython && existsSync(localPyth
 const tasks = {
   dev: ['main.py', '--reload'], start: ['main.py'],
   index: ['-m', 'app.scripts.index_tours'], test: ['-m', 'unittest', 'discover', '-s', 'tests'],
+  'test:chatbot': ['-m', 'unittest', 'discover', '-s', 'tests', '-p', 'test_chatbot*.py', '-v'],
 };
 const task = process.argv[2];
 

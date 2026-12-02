@@ -76,6 +76,12 @@ npm run typecheck
 Build API xóa `dist/` trước khi biên dịch để tránh giữ JavaScript/declaration
 cũ của các file đã di chuyển hoặc bị xóa.
 
+## AI chatbot
+
+Chatbot AI dùng `AiChatModule` tại `modules/ai-chat/`, độc lập với chat nhân viên bên dưới. `POST /ai/chat` nhận câu hỏi, tham chiếu tour và `context` có cấu trúc; `POST /ai/chat/image` nhận ảnh cùng bộ lọc bằng văn bản. Python `/internal/interpret` chỉ phân tích ý định. NestJS kiểm tra contracts, truy vấn lịch theo từng trang, chọn lịch phù hợp nhất cho mỗi tour và dùng chung nghiệp vụ tính giá/voucher với booking. Các yêu cầu mới không kế thừa tour cũ; yêu cầu bổ sung bộ lọc và câu hỏi tiếp nối có chế độ ngữ cảnh riêng. `nextAction` điều khiển yêu cầu bổ sung số khách, không suy luận từ nội dung câu trả lời.
+
+Đặt `AI_SERVICE_URL`, `AI_SERVICE_TOKEN` trong `.env` gốc. Chạy `npm run test:chatbot` từ gốc; chi tiết prompt, route tương thích và timeout nằm tại `apps/ai/README.md`.
+
 ## Human support chat
 
 `ChatModule` owns the authenticated `/chat` HTTP API and `/chat` Socket.IO

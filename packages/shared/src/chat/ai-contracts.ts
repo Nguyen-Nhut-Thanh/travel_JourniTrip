@@ -15,12 +15,16 @@ export type AiChatRequest = {
   tourReference?: AiChatTourReference;
   recentTours?: AiChatTourReference[];
   action?: "quote" | "advice" | "offers";
+  context?: TourIntent;
 };
 
 export type AiChatResponse = {
   reply: string;
   tours: AiChatTour[];
   tourReference?: AiChatTourReference;
+  recentTours?: AiChatTourReference[];
+  context?: TourIntent;
+  nextAction?: "party" | "tour" | "support";
 };
 
 const brief = z.string().trim().max(120);
@@ -30,10 +34,12 @@ const money = z.number().int().positive().max(1_000_000_000_000).nullable();
 export const tourIntentSchema = z.object({
   intent: z.enum(["search", "advice", "quote", "offers", "greeting", "other"]),
   topic: z.enum(["overview", "itinerary", "policies", "pickup"]),
+  context_mode: z.enum(["new", "refine", "followup"]).default("new"),
   policy_key: z.enum(["included", "excluded", "children", "payment", "register", "cancel", "weekday", "holiday", "force", "contact"]).nullable(),
   destination: brief.nullable(),
   departure: brief.nullable(),
   tour_name: brief.nullable(),
+  tour_type: z.enum(["domestic", "outbound", "international"]).optional().nullable().default(null),
   themes: z.array(brief).max(5),
   departure_from: z.iso.date().nullable(),
   departure_until: z.iso.date().nullable(),

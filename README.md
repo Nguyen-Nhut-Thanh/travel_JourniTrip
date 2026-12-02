@@ -25,7 +25,7 @@ Dự án được tổ chức theo mô hình monorepo với ba ứng dụng chí
 
 1. **Frontend (Next.js):** giao diện khách hàng và trang quản trị.
 2. **Backend (NestJS):** xử lý nghiệp vụ, xác thực, đặt tour, thanh toán và giao tiếp thời gian thực.
-3. **AI Service (FastAPI):** xử lý các chức năng AI, kết hợp LangChain, FAISS và API mô hình AI.
+3. **AI Service (FastAPI):** phân tích ý định chatbot, nhận diện ảnh và xử lý các chức năng AI. NestJS truy vấn tour, tính giá và kiểm tra voucher theo nghiệp vụ dùng chung. LangChain/FAISS phục vụ nhánh RAG tương thích.
 
 ```mermaid
 graph TD
@@ -33,7 +33,7 @@ graph TD
     W --> B[NestJS Backend]
     B --> D[(PostgreSQL)]
     B --> A[FastAPI AI Service]
-    A --> R[LangChain và FAISS]
+    A --> R[RAG tương thích: LangChain và FAISS]
     A --> M[AI Model API]
     B --> P[VNPay]
 ```
@@ -86,6 +86,8 @@ npm run setup --workspace=ai
 ```
 
 Cấu hình `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_CHAT_MODEL`, `OPENAI_EMBEDDING_MODEL` và các biến AI cần thiết theo dịch vụ sử dụng. Không đưa file `.env` chứa khóa bí mật lên GitHub.
+
+Chatbot cần `AI_SERVICE_URL` và `AI_SERVICE_TOKEN` dùng chung cho NestJS/FastAPI. Prompt chatbot tập trung tại `apps/ai/app/modules/chatbot/prompts.py`; xem [hướng dẫn AI/chatbot](apps/ai/README.md) để biết luồng xử lý, cấu hình và kiểm thử. Chạy `npm run test:chatbot` tại gốc để kiểm tra chatbot ở cả API, web và Python.
 
 ## Hướng dẫn chạy chương trình
 

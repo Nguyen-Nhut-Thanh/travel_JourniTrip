@@ -8,7 +8,6 @@ import { BookingsModule } from './modules/bookings/bookings.module';
 import { CatalogsModule } from './modules/catalogs/catalogs.module';
 import { ChatModule } from './modules/chat/chat.module';
 import { AiChatModule } from './modules/ai-chat/ai-chat.module';
-import { AiModule } from './modules/ai/ai.module';
 import { TourAiModule } from './modules/tour-ai/tour-ai.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { FavoritesModule } from './modules/favorites/favorites.module';
@@ -45,7 +44,6 @@ import { VouchersModule } from './modules/vouchers/vouchers.module';
         DashboardModule,
         ChatModule,
         AiChatModule,
-        AiModule,
         TourAiModule,
     ],
 })
