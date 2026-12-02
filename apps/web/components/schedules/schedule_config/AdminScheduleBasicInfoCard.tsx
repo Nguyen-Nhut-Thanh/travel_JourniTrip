@@ -263,6 +263,70 @@ export function ScheduleBasicInfoCard({
           </div>
         </div>
       </div>
+
+      <div className="mt-6 border-t border-[#e8eef7] pt-5 grid gap-5 sm:grid-cols-2">
+        <div className="space-y-2">
+          <label
+            htmlFor="schedule-deposit-percent"
+            className="flex items-center gap-2 text-[13px] font-semibold text-[#26324e]"
+          >
+            <Coins size={18} className="text-[#0868f9]" />
+            Tiền cọc tour quy định (%)
+          </label>
+          <div className="relative flex items-center">
+            <input
+              id="schedule-deposit-percent"
+              type="number"
+              min={0}
+              max={100}
+              disabled={isPast}
+              value={form.deposit_percent ?? 50}
+              onChange={(e) => {
+                const raw = Math.min(100, Math.max(0, Math.round(Number(e.target.value) || 0)));
+                onFormChange((previous) => ({ ...previous, deposit_percent: raw }));
+              }}
+              className="min-h-[44px] w-full rounded-[11px] border border-[#dfe6f1] bg-white px-3.5 pr-10 text-sm font-bold text-[#0865e9] outline-none focus:border-[#79a8f5] disabled:cursor-not-allowed disabled:bg-[#f5f8fc]"
+            />
+            <span className="pointer-events-none absolute right-3.5 text-xs font-bold text-slate-400">%</span>
+          </div>
+          <p className="text-[11px] leading-[1.5] text-[#8293ac]">
+            Trích từ tổng giá booking để làm căn cứ tính phí hủy ở các mốc sớm. Mặc định 50%.
+          </p>
+          {(form.deposit_percent ?? 50) > 50 && form.cancellation_policy_type !== "custom" && (
+            <p className="text-[11px] font-medium text-amber-700">
+              Lưu ý: Mức cọc &gt; 50% có thể làm mức phạt 100% tiền cọc cao hơn bậc phạt 50% tổng đơn kế tiếp.
+            </p>
+          )}
+        </div>
+
+        <div className="space-y-2">
+          <label
+            htmlFor="schedule-cancellation-policy-type"
+            className="flex items-center gap-2 text-[13px] font-semibold text-[#26324e]"
+          >
+            <Tag size={18} className="text-[#0868f9]" />
+            Chính sách hủy áp dụng
+          </label>
+          <select
+            id="schedule-cancellation-policy-type"
+            disabled={isPast}
+            value={form.cancellation_policy_type || "weekday"}
+            onChange={(e) =>
+              onFormChange((previous) => ({
+                ...previous,
+                cancellation_policy_type: e.target.value as "weekday" | "holiday" | "custom",
+              }))
+            }
+            className="min-h-[44px] w-full rounded-[11px] border border-[#dfe6f1] bg-white px-3.5 text-sm font-semibold text-[#26324e] outline-none focus:border-[#79a8f5] disabled:cursor-not-allowed disabled:bg-[#f5f8fc]"
+          >
+            <option value="weekday">Ngày thường (theo mẫu chuẩn / tour)</option>
+            <option value="holiday">Ngày lễ, Tết (theo mẫu chuẩn / tour)</option>
+          </select>
+          <p className="text-[11px] leading-[1.5] text-[#8293ac]">
+            Áp dụng bảng bậc phạt ngày thường hoặc ngày lễ, Tết cho đợt khởi hành này.
+          </p>
+        </div>
+      </div>
     </ScheduleEditorCard>
   );
 }

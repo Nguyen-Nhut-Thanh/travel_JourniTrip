@@ -32,7 +32,6 @@ export type TourVideoHighlightsProps = {
 };
 export type TourCardProps = {
     tour: PublicTourCard;
-    onTourClick?: (tour: PublicTourCard) => void;
 };
 export type TourEmptyStateProps = {
     message?: string;

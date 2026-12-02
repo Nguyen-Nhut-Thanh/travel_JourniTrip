@@ -60,6 +60,8 @@ export function AdminApproveModalContent({
             totalAmount={totalAmount}
             theme={theme}
             refundLabel="Tiền hoàn theo quy định"
+            tiers={(booking?.cancellation_meta as any)?.policyTiers}
+            policyType={(booking?.cancellation_meta as any)?.policyType}
           />
         </div>
       </div>

@@ -30,6 +30,7 @@ export type TourAdminPayload = {
     costumes?: TourCostumePayload[];
     tour_amenities?: import('../../tours/amenities').TourAmenity[];
     policy_contents?: PolicyContentsPayload;
+    cancellation_tiers?: import('../../booking/cancellation').TourCancellationTiersConfig | null;
     destinations?: Array<number | string>;
     images?: string[];
     vibes?: string[];

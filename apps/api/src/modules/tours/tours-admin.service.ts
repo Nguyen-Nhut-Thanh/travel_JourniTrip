@@ -215,6 +215,7 @@ export class ToursAdminService {
                         transport_id: Number(body.transport_id),
                         status: body.status != null ? Number(body.status) : 1,
                         has_local_costume: hasLocalCostume,
+                        cancellation_tiers: body.cancellation_tiers !== undefined ? (body.cancellation_tiers as any) : undefined,
                         tour_amenities: { create: amenities },
                     },
                 });
@@ -355,6 +356,7 @@ export class ToursAdminService {
                             : undefined,
                         transport_id: body.transport_id != null ? Number(body.transport_id) : undefined,
                         has_local_costume: body.has_local_costume !== undefined ? Boolean(body.has_local_costume) : undefined,
+                        cancellation_tiers: body.cancellation_tiers !== undefined ? (body.cancellation_tiers as any) : undefined,
                         tour_amenities: amenities === undefined ? undefined : {
                             deleteMany: {},
                             create: amenities,

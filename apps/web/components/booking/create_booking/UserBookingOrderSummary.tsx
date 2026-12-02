@@ -202,6 +202,21 @@ export function BookingOrderSummary({
               {formatVND(pricing.total)}
             </span>
           </div>
+          {(() => {
+            const depositPercent = Math.min(100, Math.max(0, Number(selectedSchedule?.deposit_percent ?? 50)));
+            const depositAmount = Math.round((pricing.total * depositPercent) / 100);
+            return (
+              <div className="mt-2 rounded-xl border border-amber-200/80 bg-amber-50/70 px-3 py-2 text-[11px] text-amber-900">
+                <div className="flex items-center justify-between font-semibold">
+                  <span>Tiền cọc quy định ({depositPercent}%)</span>
+                  <span>{formatVND(depositAmount)}</span>
+                </div>
+                <p className="mt-0.5 text-[10px] leading-4 text-amber-800/80">
+                  Thanh toán 100% khi đặt; {depositPercent}% giá trị đơn là phần tiền cọc căn cứ khi hủy/chuyển tour sớm.
+                </p>
+              </div>
+            );
+          })()}
           <button
             type="button"
             onClick={onSubmitBooking}

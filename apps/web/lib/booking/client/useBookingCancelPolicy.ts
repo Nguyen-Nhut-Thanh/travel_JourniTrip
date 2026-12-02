@@ -84,12 +84,31 @@ export function useBookingCancelPolicy(
   }, [options?.referenceDate, options?.cancelDetails?.requestedAt]);
 
   // Tính toán chính sách hủy
+  const policyTiers = useMemo(
+    () =>
+      Array.isArray(booking?.cancellation_meta?.policyTiers) &&
+      booking.cancellation_meta.policyTiers.length > 0
+        ? booking.cancellation_meta.policyTiers
+        : DEFAULT_CANCELLATION_TIERS,
+    [booking?.cancellation_meta?.policyTiers],
+  );
+
   const estimate = useMemo<CancellationEstimate>(() => {
+    const paidAt =
+      booking?.payments?.find((p: any) => p.paid_at)?.paid_at ||
+      booking?.created_at ||
+      null;
     const baseEstimate = calculateCancellationEstimate({
       startDate,
       totalAmount,
       isPaid,
-      tiers: booking?.cancellation_meta?.policyTiers,
+      bookedAt: paidAt,
+      cutOffHours: booking?.tour_schedules?.tours?.cut_off_hours,
+      depositPercent:
+        booking?.cancellation_meta?.depositPercent ??
+        booking?.tour_schedules?.deposit_percent ??
+        50,
+      tiers: policyTiers,
       now: effectiveRefDate || undefined,
     });
 
@@ -105,8 +124,8 @@ export function useBookingCancelPolicy(
       const percentMatch = cancelDetails.tierPenalty.match(/(\d+)%/);
       if (percentMatch) {
         const penaltyPercent = parseInt(percentMatch[1], 10);
-        const foundTier = DEFAULT_CANCELLATION_TIERS.find(
-          (t) => t.penaltyPercent === penaltyPercent
+        const foundTier = policyTiers.find(
+          (t: any) => t.penaltyPercent === penaltyPercent
         );
         if (foundTier) matchedTier = foundTier;
       }

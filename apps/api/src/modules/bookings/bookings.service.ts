@@ -1,4 +1,4 @@
-import { DEFAULT_CANCELLATION_TIERS } from "shared";
+import { resolveScheduleCancellationTiers, type CancellationPolicyTier, type TourCancellationTiersConfig } from "shared";
 import { BookingWorkflow } from "./booking-workflow";
 import { calculateBookingTourPrice } from "./helpers/booking-tour-price";
 import { BadRequestException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
@@ -476,6 +476,7 @@ export class BookingsService implements OnModuleInit, OnModuleDestroy {
                             status: true,
                             cut_off_hours: true,
                             has_local_costume: true,
+                            cancellation_tiers: true,
                         },
                     },
                 },
@@ -638,6 +639,13 @@ export class BookingsService implements OnModuleInit, OnModuleDestroy {
                 ? `[ƯU ĐÃI ĐỢT KHỞI HÀNH]: ${appliedPromoTitle}${appliedGiftDescription ? ` (Quà tặng: ${appliedGiftDescription})` : ''}`
                 : '';
             const mergedNote = [promoNote, dto.note?.trim()].filter(Boolean).join('\n\n');
+            const depositPercent = Math.min(100, Math.max(0, Math.round(Number(schedule.deposit_percent ?? 50))));
+            const depositAmount = Math.round((totalAmount * depositPercent) / 100);
+            const resolvedPolicy = resolveScheduleCancellationTiers({
+                policyType: schedule.cancellation_policy_type,
+                scheduleTiers: schedule.cancellation_tiers as CancellationPolicyTier[] | null,
+                tourTiersConfig: schedule.tours.cancellation_tiers as TourCancellationTiersConfig | null,
+            });
             const createdBooking = await tx.bookings.create({
                 data: {
                     user_id: dto.user_id,
@@ -657,7 +665,13 @@ export class BookingsService implements OnModuleInit, OnModuleDestroy {
                     discount_amount: discountAmount,
                     total_amount: totalAmount,
                     status: 'pending',
-                    cancellation_meta: { policyVersion: 2, policyTiers: DEFAULT_CANCELLATION_TIERS },
+                    cancellation_meta: {
+                        policyVersion: 3,
+                        policyType: resolvedPolicy.policyType,
+                        depositPercent,
+                        depositAmount,
+                        policyTiers: resolvedPolicy.tiers as any,
+                    },
                     note: mergedNote,
                     room_selection: roomSelection,
                     contact_id_card: dto.contact_id_card?.trim() || null,

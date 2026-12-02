@@ -684,6 +684,9 @@ model tour_schedules {
   single_room_surcharge    Decimal                    @default(0) @db.Decimal(20, 2)
   quota                    Int                        @default(0)
   booked_count             Int                        @default(0)
+  deposit_percent          Int                        @default(50) @db.SmallInt
+  cancellation_policy_type String                     @default("weekday") @db.VarChar(20)
+  cancellation_tiers       Json?
   cover_image_url          String?                    @db.VarChar(255)
   status                   Int                        @default(1) @db.SmallInt
   created_at               DateTime                   @default(now()) @db.Timestamp(6)
@@ -753,6 +756,7 @@ model tours {
   rating_avg          Decimal             @default(0) @db.Decimal(3, 2)
   rating_count        Int                 @default(0)
   has_local_costume   Boolean             @default(false)
+  cancellation_tiers  Json?
   favorites           favorites[]
   reviews             reviews[]
   tour_destinations   tour_destinations[]
@@ -837,8 +841,6 @@ model users {
   profile_completed Boolean          @default(false)
   bookings          bookings[]
   favorites         favorites[]
-  recommendation_profiles recommendation_profiles?
-  recommendation_events   recommendation_events[]
   reviews           reviews[]
   review_replies    review_replies[]
   review_likes      review_likes[]
@@ -913,41 +915,6 @@ model workforce_events {
   created_at       DateTime @default(now()) @db.Timestamp(6)
   @@index([region_code, created_at])
   @@index([tour_schedule_id, created_at])
-}
-
-model recommendation_profiles {
-  recommendation_profile_id Int      @id @default(autoincrement())
-  user_id                   Int      @unique
-  travel_scope              String?  @db.VarChar(30)
-  preferred_styles          String?
-  preferred_themes          String?
-  budget_band               String?  @db.VarChar(50)
-  preferred_duration_band   String?  @db.VarChar(30)
-  preferred_group_type      String?  @db.VarChar(30)
-  preferred_departure       String?  @db.VarChar(150)
-  adventure_level           String?  @db.VarChar(30)
-  allow_behavior_tracking   Boolean  @default(true)
-  allow_chat_signals        Boolean  @default(true)
-  created_at                DateTime @default(now()) @db.Timestamp(6)
-  updated_at                DateTime @updatedAt @db.Timestamp(6)
-  users                     users    @relation(fields: [user_id], references: [user_id], onDelete: Cascade, onUpdate: NoAction)
-
-  @@index([travel_scope], map: "idx_recommendation_profiles_scope")
-}
-
-model recommendation_events {
-  recommendation_event_id Int      @id @default(autoincrement())
-  user_id                 Int
-  event_type              String   @db.VarChar(50)
-  source                  String?  @db.VarChar(50)
-  tour_id                 Int?
-  destination             String?  @db.VarChar(255)
-  metadata_json           String?
-  created_at              DateTime @default(now()) @db.Timestamp(6)
-  users                   users    @relation(fields: [user_id], references: [user_id], onDelete: Cascade, onUpdate: NoAction)
-
-  @@index([user_id, event_type], map: "idx_recommendation_events_user_type")
-  @@index([user_id, created_at], map: "idx_recommendation_events_user_created")
 }
 
 model conversations {

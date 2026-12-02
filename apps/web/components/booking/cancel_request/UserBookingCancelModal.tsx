@@ -249,6 +249,8 @@ export function BookingCancelModal({
               totalAmount={totalAmount}
               theme={theme}
               refundLabel="Số tiền thực nhận"
+              tiers={booking?.cancellation_meta?.policyTiers}
+              policyType={booking?.cancellation_meta?.policyType}
             />
 
             {/* CỘT PHẢI: Từ lý do hủy tour trở xuống */}

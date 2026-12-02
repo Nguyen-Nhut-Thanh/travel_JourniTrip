@@ -88,6 +88,9 @@ export type TourSchedule = {
     single_room_surcharge?: number;
     quota: number;
     booked_count: number;
+    deposit_percent?: number;
+    cancellation_policy_type?: import('../booking/cancellation').CancellationPolicyType;
+    cancellation_tiers?: import('../booking/cancellation').CancellationPolicyTier[] | null;
     cover_image_url?: string | null;
     tour_itineraries?: TourItinerary[];
     tour_schedule_prices?: TourSchedulePrice[];

@@ -11,9 +11,46 @@ const future = (days: number) => new Date(Date.now() + days * 86400000);
 
 test("cancellation tiers use exact thresholds, including immediately below each boundary", () => {
   const start = new Date("2026-12-27T08:00:00+07:00");
-  for (const [hours, expected] of [[360, 0], [359.999, 20], [168, 20], [167.999, 50], [96, 50], [95.999, 80], [24, 80], [23.999, 100]]) {
+  for (const [hours, expected] of [
+    [480, 0], [479.999, 50],
+    [360, 50], [359.999, 100],
+    [288, 100], [287.999, 50],
+    [192, 50], [191.999, 70],
+    [120, 70], [119.999, 90],
+    [48, 90], [47.999, 100],
+  ]) {
     assert.equal(calculateCancellationEstimate({ startDate: start, totalAmount: 10000000, isPaid: true, now: new Date(+start - hours * 3600000) }).tier.penaltyPercent, expected);
   }
+});
+
+test("deposit_percent and 24h cooling-off grace period work as expected", () => {
+  const start = new Date("2026-12-27T08:00:00+07:00");
+  // 16 days before departure -> 50% of deposit (40% of 10M = 4M) => 2M penalty, 8M refund
+  const estDeposit = calculateCancellationEstimate({
+    startDate: start,
+    totalAmount: 10000000,
+    isPaid: true,
+    depositPercent: 40,
+    now: new Date(+start - 16 * 86400000),
+  });
+  assert.equal(estDeposit.depositAmount, 4000000);
+  assert.equal(estDeposit.penaltyAmount, 2000000);
+  assert.equal(estDeposit.refundAmount, 8000000);
+
+  // Last-minute tour created 3 days before departure, cancelled 2 hours after payment -> 24h grace period => 0 penalty
+  const now = new Date(+start - 3 * 86400000);
+  const bookedAt = new Date(+now - 2 * 3600000);
+  const estGrace = calculateCancellationEstimate({
+    startDate: start,
+    totalAmount: 10000000,
+    isPaid: true,
+    bookedAt,
+    cutOffHours: 24,
+    now,
+  });
+  assert.equal(estGrace.isGracePeriod, true);
+  assert.equal(estGrace.penaltyAmount, 0);
+  assert.equal(estGrace.refundAmount, 10000000);
 });
 test("bank accounts are normalized and incomplete/invalid accounts are rejected", () => {
   assert.equal(normalizeBookingBank({ ...recipient, bankAccountName: " nguyen van a " }).bankAccountName, "NGUYEN VAN A");
@@ -45,19 +82,19 @@ test("partial cancellation keeps the trip active, archives travelers and refunds
   await f.workflow.approveCancel(1);
   assert.equal(f.state().booking.status, "paid"); assert.equal(f.state().booking.adult_count, 3);
   assert.equal(f.state().booking.total_amount, 9000000);
-  assert.equal(f.state().booking.cancellation_meta.retainedCancellationFees, 600000);
+  assert.equal(f.state().booking.cancellation_meta.retainedCancellationFees, 1500000);
   assert.equal(f.state().booking.booking_travelers.length, 3);
-  const refund = f.state().booking.cancellation_meta.refunds[0]; assert.equal(refund.amount, 2400000);
+  const refund = f.state().booking.cancellation_meta.refunds[0]; assert.equal(refund.amount, 1500000);
   await f.workflow.beginRefundTransfer(1, { refundId: refund.id });
   await f.workflow.confirmRefund(1, { refundId: refund.id, amount: refund.amount, transactionCode: "PARTIAL1" });
-  assert.equal(f.state().booking.status, "paid"); assert.equal(bookingFunds(f.state().payments).available, 9600000);
+  assert.equal(f.state().booking.status, "paid"); assert.equal(bookingFunds(f.state().payments).available, 10500000);
 });
 test("request timestamp remains the policy basis when admin approves after departure", async () => {
   const f = fixture(); await f.workflow.requestCancel(1, 7, recipient);
   f.state().schedules[0].start_date = new Date(Date.now() - 1000);
   f.state().booking.cancellation_meta.cancelRequest.requestedAtISO = new Date(Date.now() - 10 * 86400000).toISOString();
   await f.workflow.approveCancel(1);
-  assert.equal(f.state().booking.cancellation_meta.refunds[0].amount, 4800000);
+  assert.equal(f.state().booking.cancellation_meta.refunds[0].amount, 3000000);
 });
 test("refund confirmation is bound to an approved amount and cannot be replayed", async () => {
   const f = fixture(); await f.workflow.requestCancel(1, 7, recipient); await f.workflow.approveCancel(1);
@@ -166,7 +203,7 @@ test("partial cancellation preserves shared services and requires an adult in th
   assert.throws(() => cancellationPortion(f.booking(), [1]), /người lớn/);
 });
 test("policy snapshots override newer defaults and legacy refunds are conservatively reconstructed", () => {
-  const custom = DEFAULT_CANCELLATION_TIERS.map(t => ({ ...t, penaltyPercent: t.id === "low_penalty" ? 10 : t.penaltyPercent }));
+  const custom = DEFAULT_CANCELLATION_TIERS.map(t => ({ ...t, penaltyPercent: t.id === "total_50" ? 10 : t.penaltyPercent }));
   assert.equal(calculateCancellationEstimate({ startDate: future(10), totalAmount: 1000000, isPaid: true, tiers: custom }).refundAmount, 900000);
   const f = fixture(); f.state().booking.status = "cancelled"; f.state().booking.cancellation_meta = { refundAmount: "4.800.000đ", cancelRequest: recipient };
   const refunds = bookingRefunds(f.booking()); assert.equal(refunds[0].amount, 4800000); assert.equal(refunds[0].id, "legacy-1");

@@ -29,6 +29,9 @@ export type ScheduleAdminPayload = {
     price?: number | string;
     single_room_surcharge?: number | string;
     quota?: number | string;
+    deposit_percent?: number | string;
+    cancellation_policy_type?: import('../../booking/cancellation').CancellationPolicyType;
+    cancellation_tiers?: import('../../booking/cancellation').CancellationPolicyTier[] | null;
     status?: number | string | null;
     cover_image_url?: string | null;
     prices?: SchedulePricePayload[];

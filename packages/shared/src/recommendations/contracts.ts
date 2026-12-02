@@ -1,11 +1,3 @@
-export type RecommendationEventPayload = {
-    event_type: string;
-    source?: string;
-    tour_id?: number;
-    destination?: string;
-    metadata?: Record<string, unknown>;
-};
-
 export type TourCompareVerdict = {
   summary: string;
   best_for: {

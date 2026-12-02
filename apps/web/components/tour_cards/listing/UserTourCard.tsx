@@ -13,7 +13,7 @@ import Link from "next/link";
 import type { TourCardProps } from 'shared';
 import TourCardTagStrip from "@/components/tour_cards/listing/UserTourCardTagStrip";
 
-export default function TourCard({ tour, onTourClick }: TourCardProps) {
+export default function TourCard({ tour }: TourCardProps) {
   const { favorite, pending, handleFavoriteClick } = useTourFavorite(tour.tour_id, tour.name);
 
   const tourPrice = Number(tour.next_schedule?.price ?? tour.base_price ?? 0);
@@ -36,7 +36,6 @@ export default function TourCard({ tour, onTourClick }: TourCardProps) {
     <article className="relative isolate overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm transition-all duration-300 hover:shadow-md">
       <Link
         href={`/tours/${tour.tour_id}`}
-        onClick={() => onTourClick?.(tour)}
         aria-label={`Xem chi tiết ${tour.name}`}
         className="absolute inset-0 z-10 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600"
       />
@@ -224,7 +223,6 @@ export default function TourCard({ tour, onTourClick }: TourCardProps) {
 
             <Link
               href={`/tours/${tour.tour_id}`}
-              onClick={() => onTourClick?.(tour)}
               className="relative z-20 min-w-[140px] rounded-xl bg-[#0d63b9] px-5 py-2.5 text-center text-[13.5px] font-bold text-white shadow-lg shadow-blue-100 transition-all hover:bg-[#0a56a1] hover:shadow-blue-200 active:scale-95"
             >
               Xem chi tiết

@@ -29,6 +29,9 @@ export type ScheduleFormState = {
     price: number;
     single_room_surcharge: number;
     quota: number;
+    deposit_percent: number;
+    cancellation_policy_type: import('../../booking/cancellation').CancellationPolicyType;
+    cancellation_tiers: import('../../booking/cancellation').CancellationPolicyTier[] | null;
     status: number;
     cover_image_url: string;
     note: string;

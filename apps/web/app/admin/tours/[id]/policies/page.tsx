@@ -75,6 +75,7 @@ export default function AdminTourPoliciesPage() {
     try {
       await updateAdminTour(id, {
         policy_contents: tour.policy_contents || {},
+        cancellation_tiers: tour.cancellation_tiers ?? undefined,
       });
       showSuccess("Đã lưu lưu ý tour");
       router.push("/admin/tours");
@@ -206,6 +207,12 @@ export default function AdminTourPoliciesPage() {
             onChange={(policy_contents) =>
               setTour((previous) =>
                 previous ? { ...previous, policy_contents } : previous,
+              )
+            }
+            cancellationTiers={tour.cancellation_tiers}
+            onCancellationTiersChange={(cancellation_tiers) =>
+              setTour((previous) =>
+                previous ? { ...previous, cancellation_tiers } : previous,
               )
             }
             activeKey={activeKey}

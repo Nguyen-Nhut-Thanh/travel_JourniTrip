@@ -354,7 +354,7 @@ export class AiChatService {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({ message, previousQuestions, recentTourCount, hasSelectedTour }),
-        signal: AbortSignal.timeout(19_000),
+        signal: AbortSignal.timeout(50_000),
       });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       return tourIntentSchema.parse(await response.json());

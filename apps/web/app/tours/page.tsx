@@ -5,7 +5,6 @@ import TourEmptyState from "@/components/tours/tour_listing/UserTourEmptyState";
 import TourFilterSidebar from "@/components/tours/tour_listing/UserTourFilterSidebar";
 import TourListSkeleton from "@/components/tours/tour_listing/UserTourListSkeleton";
 import TourSortControl from "@/components/tours/tour_listing/UserTourSortControl";
-import { trackRecommendationEvent } from "@/lib/recommendations/events";
 import { trackTourSearch } from "@/lib/hooks/userBehaviorSignals";
 import { getPublicTours } from "@/lib/tours/client/api";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -200,20 +199,6 @@ function ToursContent() {
     router.push(`/tours${queryString ? `?${queryString}` : ""}`);
   };
 
-  const handleTourClick = (tour: PublicTourCard) => {
-    void trackRecommendationEvent({
-      event_type: "tour_click",
-      source: "tour_list",
-      tour_id: tour.tour_id,
-      destination: tour.destinations?.[0]?.name || undefined,
-      metadata: {
-        price: getTourPrice(tour),
-        duration_days: tour.duration_days,
-        departure_location: tour.departure_location?.name || null,
-      },
-    });
-  };
-
   return (
     <div className="mx-auto max-w-7xl">
       <div className="flex flex-col gap-8 lg:flex-row lg:items-start lg:gap-8">
@@ -262,7 +247,6 @@ function ToursContent() {
                 <TourCard
                   key={tour.tour_id}
                   tour={tour}
-                  onTourClick={handleTourClick}
                 />
               ))}
             </div>

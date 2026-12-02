@@ -545,6 +545,8 @@ export function AdminCancelBookingModal({
                     refundLabel={
                       isPendingHold ? "Cần thanh toán" : "Hoàn theo quy định"
                     }
+                    tiers={booking?.cancellation_meta?.policyTiers}
+                    policyType={booking?.cancellation_meta?.policyType}
                   />
                 </div>
               ) : null}

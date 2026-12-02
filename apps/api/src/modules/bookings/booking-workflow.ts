@@ -115,13 +115,23 @@ export class BookingWorkflow {
       if (!funds.available) fail("Chưa xác nhận được tiền thanh toán.");
       let portion: ReturnType<typeof cancellationPortion>;
       try { portion = cancellationPortion(b, dto?.travelerIds); } catch (error) { return fail((error as Error).message); }
-      const estimate = calculateCancellationEstimate({ startDate: b.tour_schedules.start_date, totalAmount: portion.amount, isPaid: true, tiers: m.policyTiers });
+      const paidAt = b.payments?.find((p: any) => p.paid_at)?.paid_at || b.created_at;
+      const estimate = calculateCancellationEstimate({
+        startDate: b.tour_schedules.start_date,
+        totalAmount: portion.amount,
+        isPaid: true,
+        bookedAt: paidAt,
+        cutOffHours: b.tour_schedules.tours?.cut_off_hours,
+        depositPercent: m.depositPercent,
+        tiers: m.policyTiers,
+      });
       const recipient = estimate.refundAmount > 0 ? bank(dto) : undefined;
       const now = new Date().toISOString();
       m.cancelRequest = { reason, requestedAt: now, requestedAtISO: now, originalStatus: b.status,
         partial: portion.partial, travelerIds: portion.partial ? portion.travelers.map(t => t.traveler_id) : undefined,
-        portionAmount: portion.amount, numericRefundAmount: Math.min(funds.available, estimate.refundAmount), penaltyAmount: `${estimate.penaltyAmount}đ`,
-        refundEstimated: `${estimate.refundAmount}đ`, tierPenalty: `${estimate.tier.penaltyPercent}%`, totalPaid: `${funds.available}đ`,
+        portionAmount: portion.amount, depositPercent: estimate.depositPercent, depositAmount: estimate.depositAmount, isGracePeriod: estimate.isGracePeriod,
+        numericRefundAmount: Math.min(funds.available, estimate.refundAmount), penaltyAmount: `${estimate.penaltyAmount}đ`,
+        refundEstimated: `${estimate.refundAmount}đ`, tierPenalty: estimate.isGracePeriod ? "0% (Ân hạn 24h)" : `${estimate.tier.penaltyPercent}%`, totalPaid: `${funds.available}đ`,
         ...(recipient || {}) };
       Object.assign(m, { type: "customer_cancel_request", reason, title: portion.partial ? "Yêu cầu hủy một phần" : "Yêu cầu hủy toàn bộ" });
       return { ...await this.save(tx, b, m, { status: "cancel_requested" }), estimate, cancellation_type: "cancel_requested" };
@@ -147,7 +157,17 @@ export class BookingWorkflow {
       const legacyTime = String(request.requestedAt || "").match(/(\d{1,2}):(\d{2})(?::(\d{2}))?/);
       const requestedAt = new Date(request.requestedAtISO || (legacyDate ? `${legacyDate[3]}-${legacyDate[2].padStart(2, "0")}-${legacyDate[1].padStart(2, "0")}T${(legacyTime?.[1] || "0").padStart(2, "0")}:${legacyTime?.[2] || "00"}:${legacyTime?.[3] || "00"}+07:00` : request.requestedAt));
       if (!Number.isFinite(+requestedAt) || requestedAt >= b.tour_schedules.start_date) fail("Thời điểm yêu cầu hủy không hợp lệ; cần đối soát.");
-      const estimate = calculateCancellationEstimate({ startDate: b.tour_schedules.start_date, totalAmount: portion.amount, isPaid: true, now: requestedAt, tiers: m.policyTiers });
+      const paidAt = b.payments?.find((p: any) => p.paid_at)?.paid_at || b.created_at;
+      const estimate = calculateCancellationEstimate({
+        startDate: b.tour_schedules.start_date,
+        totalAmount: portion.amount,
+        isPaid: true,
+        now: requestedAt,
+        bookedAt: paidAt,
+        cutOffHours: b.tour_schedules.tours?.cut_off_hours,
+        depositPercent: m.depositPercent,
+        tiers: m.policyTiers,
+      });
       const quotedRefund = Number.isSafeInteger(request.numericRefundAmount) ? request.numericRefundAmount : estimate.refundAmount;
       const refund = amount === undefined ? quotedRefund : money(amount);
       if (refund > portion.amount) fail("Tiền hoàn vượt phần dịch vụ hủy.");

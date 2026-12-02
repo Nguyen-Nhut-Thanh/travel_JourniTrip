@@ -1,7 +1,6 @@
 import asyncio
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone, timedelta
-from functools import lru_cache
 from json import dumps
 import logging
 import os
@@ -19,6 +18,7 @@ import uvicorn
 
 from app.api.routes import router
 from app.api.vision_routes import read_and_recognize
+from app.clients.openai_client import call_chat_completion
 from app.config import settings
 from app.database import close_database
 from app.modules.vision.schemas import VisionRecognizeResponse
@@ -100,24 +100,44 @@ Bạn phân tích câu hỏi của khách cho website đặt tour JourniTrip. Ch
 """.strip()
 
 
-@lru_cache(maxsize=1)
-def intent_model():
+def _strip_json_fences(raw: str) -> str:
+    text = raw.strip()
+    if text.startswith("```"):
+        text = text.removeprefix("```json").removeprefix("```").removesuffix("```").strip()
+    return text
+
+
+async def _invoke_structured(
+    schema_cls: type[BaseModel],
+    system_prompt: str,
+    human_content: str,
+    timeout: float = 30.0,
+):
     base_url = os.getenv("OPENAI_BASE_URL", "").strip() or settings.OPENAI_BASE_URL
+    if base_url:
+        schema = dumps(schema_cls.model_json_schema(), ensure_ascii=False)
+        prompt = f"{system_prompt}\n\nTrả về đúng một JSON object theo JSON Schema dưới đây. Có mặt tất cả các trường.\n{schema}"
+        raw = await call_chat_completion(
+            [
+                {"role": "system", "content": prompt},
+                {"role": "user", "content": human_content},
+            ],
+            timeout=timeout,
+        )
+        return schema_cls.model_validate_json(_strip_json_fences(raw))
+
     api_key = os.getenv("OPENAI_API_KEY", "").strip() or settings.OPENAI_API_KEY.get_secret_value()
     chat_model = os.getenv("OPENAI_CHAT_MODEL", "").strip() or settings.AI_CHAT_MODEL or "gpt-6-luna"
     llm = ChatOpenAI(
         model=chat_model,
         api_key=api_key or "sk-dummy",
-        base_url=base_url or None,
+        base_url=None,
         use_responses_api=False,
-        timeout=16,
+        timeout=timeout,
         max_retries=0,
     )
-    if base_url:
-        schema = dumps(TourIntent.model_json_schema(), ensure_ascii=False)
-        prompt = f"{SYSTEM_PROMPT}\n\nTrả về đúng một JSON object theo JSON Schema dưới đây. Có mặt tất cả các trường.\n{schema}"
-        return llm.with_structured_output(TourIntent, method="json_mode"), prompt
-    return llm.with_structured_output(TourIntent, method="json_schema", strict=True), SYSTEM_PROMPT
+    model = llm.with_structured_output(schema_cls, method="json_schema", strict=True)
+    return await model.ainvoke([("system", system_prompt), ("human", human_content)])
 
 
 @asynccontextmanager
@@ -247,26 +267,6 @@ Hãy đưa ra nhận định khách quan, trung thực, giúp khách hàng chọ
 """.strip()
 
 
-@lru_cache(maxsize=1)
-def compare_model():
-    base_url = os.getenv("OPENAI_BASE_URL", "").strip() or settings.OPENAI_BASE_URL
-    api_key = os.getenv("OPENAI_API_KEY", "").strip() or settings.OPENAI_API_KEY.get_secret_value()
-    chat_model = os.getenv("OPENAI_CHAT_MODEL", "").strip() or settings.AI_CHAT_MODEL or "gpt-6-luna"
-    llm = ChatOpenAI(
-        model=chat_model,
-        api_key=api_key or "sk-dummy",
-        base_url=base_url or None,
-        use_responses_api=False,
-        timeout=18,
-        max_retries=0,
-    )
-    if base_url:
-        schema = dumps(TourCompareResponse.model_json_schema(), ensure_ascii=False)
-        prompt = f"{COMPARE_SYSTEM_PROMPT}\n\nTrả về đúng một JSON object theo JSON Schema dưới đây. Có mặt tất cả các trường.\n{schema}"
-        return llm.with_structured_output(TourCompareResponse, method="json_mode"), prompt
-    return llm.with_structured_output(TourCompareResponse, method="json_schema", strict=True), COMPARE_SYSTEM_PROMPT
-
-
 @app.post("/internal/compare-tours", response_model=TourCompareResponse)
 async def compare_tours_endpoint(
     body: TourCompareRequest,
@@ -282,12 +282,11 @@ async def compare_tours_endpoint(
 
     try:
         async with capacity:
-            model, prompt = compare_model()
-            result = await model.ainvoke(
-                [
-                    ("system", prompt),
-                    ("human", dumps([t.model_dump() for t in body.tours], ensure_ascii=False)),
-                ]
+            result = await _invoke_structured(
+                TourCompareResponse,
+                COMPARE_SYSTEM_PROMPT,
+                dumps([t.model_dump() for t in body.tours], ensure_ascii=False),
+                timeout=45.0,
             )
         if isinstance(result, TourCompareResponse):
             return result
@@ -316,18 +315,23 @@ async def interpret(
     }
     try:
         async with capacity:
-            model, prompt = intent_model()
-            result = await model.ainvoke(
-                [("system", prompt), ("human", dumps(context, ensure_ascii=False))]
+            result = await _invoke_structured(
+                TourIntent,
+                SYSTEM_PROMPT,
+                dumps(context, ensure_ascii=False),
+                timeout=45.0,
             )
         if not isinstance(result, TourIntent):
             raise ValueError("Missing intent")
         return result
     except Exception as exc:
+        status_code = getattr(exc, "status_code", None)
+        if status_code is None and hasattr(exc, "response") and exc.response is not None:
+            status_code = getattr(exc.response, "status_code", None)
         logger.warning(
             "AI interpretation unavailable (%s, HTTP %s)",
             type(exc).__name__,
-            getattr(exc, "status_code", None),
+            status_code,
         )
         raise HTTPException(503, f"AI is temporarily unavailable: {exc}") from None
 

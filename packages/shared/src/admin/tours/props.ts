@@ -18,6 +18,8 @@ export type TourPoliciesEditorProps = {
     onChange: (next: TourPolicyContentMap) => void;
     activeKey: import('../../tours/policies').TourPolicyKey;
     onActiveChange: (key: import('../../tours/policies').TourPolicyKey) => void;
+    cancellationTiers?: import('../../booking/cancellation').TourCancellationTiersConfig | null;
+    onCancellationTiersChange?: (next: import('../../booking/cancellation').TourCancellationTiersConfig) => void;
     disabled?: boolean;
 };
 export type TourSidebarProps<T extends TourDetailForm = TourDetailForm> = {

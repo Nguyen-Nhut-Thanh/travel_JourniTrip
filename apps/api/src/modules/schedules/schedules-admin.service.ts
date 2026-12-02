@@ -354,6 +354,9 @@ export class SchedulesAdminService {
                 ? validatePrice(body.single_room_surcharge)
                 : 0,
             quota: Number(body.quota),
+            deposit_percent: body.deposit_percent !== undefined ? Math.min(100, Math.max(0, Math.round(Number(body.deposit_percent)))) : 50,
+            cancellation_policy_type: body.cancellation_policy_type === "holiday" || body.cancellation_policy_type === "custom" ? body.cancellation_policy_type : "weekday",
+            cancellation_tiers: body.cancellation_tiers !== undefined ? (body.cancellation_tiers as any) : undefined,
             status: body.status != null ? Number(body.status) : 1,
             cover_image_url: body.cover_image_url || null,
           },
@@ -643,6 +646,9 @@ export class SchedulesAdminService {
                 ? validatePrice(body.single_room_surcharge)
                 : undefined,
             quota: body.quota != null ? Number(body.quota) : undefined,
+            deposit_percent: body.deposit_percent != null ? Math.min(100, Math.max(0, Math.round(Number(body.deposit_percent)))) : undefined,
+            cancellation_policy_type: body.cancellation_policy_type === "weekday" || body.cancellation_policy_type === "holiday" || body.cancellation_policy_type === "custom" ? body.cancellation_policy_type : undefined,
+            cancellation_tiers: body.cancellation_tiers !== undefined ? (body.cancellation_tiers as any) : undefined,
             status: body.status != null ? Number(body.status) : undefined,
             cover_image_url: body.cover_image_url ?? undefined,
           },

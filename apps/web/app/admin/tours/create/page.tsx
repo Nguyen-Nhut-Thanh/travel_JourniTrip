@@ -14,8 +14,14 @@ import { useToast } from "@/lib/notifications/useToast";
 import { Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import type { LocationOption, TransportOption, TourAmenity } from 'shared';
-import { isValidTourDuration } from 'shared';
+import type { LocationOption, TransportOption, TourAmenity, TourCancellationTiersConfig } from 'shared';
+import {
+  DEFAULT_HOLIDAY_POLICY_TEXT,
+  DEFAULT_WEEKDAY_POLICY_TEXT,
+  HOLIDAY_CANCELLATION_TIERS,
+  WEEKDAY_CANCELLATION_TIERS,
+  isValidTourDuration,
+} from 'shared';
 
 export default function AdminTourCreatePage() {
   const router = useRouter();
@@ -41,7 +47,14 @@ export default function AdminTourCreatePage() {
     images: [] as string[],
     destinations: [] as number[],
     tour_amenities: [] as TourAmenity[],
-    policy_contents: {},
+    policy_contents: {
+      weekday: DEFAULT_WEEKDAY_POLICY_TEXT,
+      holiday: DEFAULT_HOLIDAY_POLICY_TEXT,
+    },
+    cancellation_tiers: {
+      weekday: WEEKDAY_CANCELLATION_TIERS,
+      holiday: HOLIDAY_CANCELLATION_TIERS,
+    } as TourCancellationTiersConfig,
     cut_off_hours: 24 as number | undefined,
     vibes: [] as string[],
     has_local_costume: false,

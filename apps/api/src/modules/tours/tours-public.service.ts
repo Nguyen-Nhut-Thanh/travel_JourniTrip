@@ -321,6 +321,9 @@ export class ToursPublicService {
                         single_room_surcharge: true,
                         quota: true,
                         booked_count: true,
+                        deposit_percent: true,
+                        cancellation_policy_type: true,
+                        cancellation_tiers: true,
                         tour_schedule_transports: {
                             orderBy: [{ day_from: 'asc' }, { schedule_transport_id: 'asc' }],
                             select: {

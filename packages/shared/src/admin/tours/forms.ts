@@ -16,6 +16,7 @@ export type TourDetailForm = {
     duration_nights?: number;
     tour_amenities?: import('../../tours/amenities').TourAmenity[];
     policy_contents?: TourPolicyContentMap;
+    cancellation_tiers?: import('../../booking/cancellation').TourCancellationTiersConfig | null;
     cut_off_hours?: number;
     base_price?: number | string;
     single_room_surcharge?: number | string;

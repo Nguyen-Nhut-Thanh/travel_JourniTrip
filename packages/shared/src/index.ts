@@ -87,6 +87,14 @@ export { BOOKING_EXTRAS, BOOKING_PENDING_EXPIRY_MINUTES, BOOKING_PENDING_EXPIRY_
 export { isValidVietnamesePhone, isValidEmail, isValidCitizenId } from "./booking/validation";
 export {
   DEFAULT_CANCELLATION_TIERS,
+  WEEKDAY_CANCELLATION_TIERS,
+  HOLIDAY_CANCELLATION_TIERS,
+  DEFAULT_WEEKDAY_POLICY_TEXT,
+  DEFAULT_HOLIDAY_POLICY_TEXT,
+  formatTierRangeLabel,
+  formatTierPenaltyLabel,
+  formatCancellationTiersText,
+  resolveScheduleCancellationTiers,
   CANCELLATION_REASONS,
   ADMIN_CANCELLATION_REASONS,
   ADMIN_OPERATOR_CANCEL_REASONS,
@@ -95,7 +103,14 @@ export {
   POPULAR_VIETNAMESE_BANKS,
   calculateCancellationEstimate,
 } from "./booking/cancellation";
-export type { CancellationPolicyTier, CancellationEstimate, CancelBookingPayload } from "./booking/cancellation";
+export type {
+  CancellationPolicyType,
+  CancellationPenaltyBase,
+  CancellationPolicyTier,
+  TourCancellationTiersConfig,
+  CancellationEstimate,
+  CancelBookingPayload,
+} from "./booking/cancellation";
 export type { BookingBasePayload, BookingCostumeRentalInput, BookingPayload } from "./booking/contracts";
 export type { BookingExtraService, PaymentMethod, PricingSummary, ScheduleConflict, TravelerForm, TravelerType } from "./booking/models";
 export type { BookingContactFormProps, BookingOrderSummaryProps, BookingPassengerCountsProps, BookingTourInfoCardProps, BookingTravelersListProps, BookingVoucherAndPaymentProps } from "./booking/props";
@@ -120,7 +135,6 @@ export { LOCATION_TYPE_BY_LEVEL } from "./locations/constants";
 export type { LocationDetailLite, LocationLite } from "./locations/models";
 export type { NavItem, NavLocationData, NavigationItemWithIcon } from "./navigation/types";
 export type {
-  RecommendationEventPayload,
   TourCompareVerdict,
   TourCompareMatrixRow,
   TourCompareItemSummary,

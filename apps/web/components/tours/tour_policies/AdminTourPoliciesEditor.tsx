@@ -15,7 +15,13 @@ import {
 } from "lucide-react";
 import { useId } from "react";
 import {
+  DEFAULT_HOLIDAY_POLICY_TEXT,
+  DEFAULT_WEEKDAY_POLICY_TEXT,
+  HOLIDAY_CANCELLATION_TIERS,
   TOUR_POLICY_DEFINITIONS,
+  WEEKDAY_CANCELLATION_TIERS,
+  formatCancellationTiersText,
+  type CancellationPolicyTier,
   type TourPoliciesEditorProps,
   type TourPolicyKey,
 } from "shared";
@@ -51,6 +57,8 @@ export function TourPoliciesEditor({
   onChange,
   activeKey,
   onActiveChange,
+  cancellationTiers,
+  onCancellationTiersChange,
   disabled = false,
 }: TourPoliciesEditorProps) {
   const id = useId();
@@ -119,13 +127,33 @@ export function TourPoliciesEditor({
           aria-labelledby={`${id}-${active.key}`}
           className="min-w-0 space-y-3 lg:flex lg:min-h-0 lg:flex-col"
         >
-          <div className="shrink-0">
-            <h3 className="text-[16px] leading-6 font-bold tracking-[-.3px] text-[#102044]">
-              {active.title}
-            </h3>
-            <p className="mt-1 text-[11px] leading-5 text-[#8490a5]">
-              {descriptions[active.key]}
-            </p>
+          <div className="flex flex-wrap items-start justify-between gap-2 shrink-0">
+            <div>
+              <h3 className="text-[16px] leading-6 font-bold tracking-[-.3px] text-[#102044]">
+                {active.title}
+              </h3>
+              <p className="mt-1 text-[11px] leading-5 text-[#8490a5]">
+                {descriptions[active.key]}
+              </p>
+            </div>
+            {(active.key === "weekday" || active.key === "holiday") && (
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() =>
+                  onChange({
+                    ...value,
+                    [active.key]:
+                      active.key === "weekday"
+                        ? DEFAULT_WEEKDAY_POLICY_TEXT
+                        : DEFAULT_HOLIDAY_POLICY_TEXT,
+                  })
+                }
+                className="rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-[11px] font-semibold text-blue-700 transition hover:bg-blue-100 disabled:opacity-50"
+              >
+                Áp dụng mẫu chuẩn
+              </button>
+            )}
           </div>
           <RichTextInput
             key={active.key}
@@ -141,6 +169,139 @@ export function TourPoliciesEditor({
             fillHeight
             editorClassName="min-h-[260px] lg:min-h-0"
           />
+          {(active.key === "weekday" || active.key === "holiday") &&
+            onCancellationTiersChange && (() => {
+              const policyKey = active.key;
+              const fallbackTiers =
+                policyKey === "holiday"
+                  ? HOLIDAY_CANCELLATION_TIERS
+                  : WEEKDAY_CANCELLATION_TIERS;
+              const tiers: CancellationPolicyTier[] =
+                cancellationTiers?.[policyKey]?.length
+                  ? cancellationTiers[policyKey]!
+                  : fallbackTiers;
+              const updateTier = (
+                index: number,
+                patch: Partial<CancellationPolicyTier>,
+              ) => {
+                const nextTiers = tiers.map((t, i) =>
+                  i === index ? { ...t, ...patch } : t,
+                );
+                onCancellationTiersChange({
+                  ...(cancellationTiers || {}),
+                  [policyKey]: nextTiers,
+                });
+              };
+              return (
+                <details className="rounded-xl border border-[#dfe6f1] bg-[#f8fbff] p-3 text-xs">
+                  <summary className="cursor-pointer select-none font-bold text-[#102044]">
+                    Tùy chỉnh các mốc ngày &amp; % phạt ({policyKey === "holiday" ? "Ngày lễ, Tết" : "Ngày thường"})
+                  </summary>
+                  <div className="mt-3 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[11px] text-slate-500">
+                        Chỉnh trực tiếp số ngày trước khởi hành, % phạt và cơ sở tính (Tiền cọc / Giá đơn).
+                      </span>
+                      <button
+                        type="button"
+                        disabled={disabled}
+                        onClick={() =>
+                          onChange({
+                            ...value,
+                            [policyKey]: formatCancellationTiersText(tiers),
+                          })
+                        }
+                        className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100 disabled:opacity-50"
+                      >
+                        Đồng bộ nội dung chữ từ bảng mốc
+                      </button>
+                    </div>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-[11px]">
+                        <thead>
+                          <tr className="border-b border-slate-200 text-slate-500">
+                            <th className="py-1.5 pr-2">Từ (ngày)</th>
+                            <th className="py-1.5 pr-2">Đến (ngày)</th>
+                            <th className="py-1.5 pr-2">Phạt (%)</th>
+                            <th className="py-1.5">Tính trên</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {tiers.map((tier, idx) => (
+                            <tr key={tier.id || idx}>
+                              <td className="py-1.5 pr-2">
+                                <input
+                                  type="number"
+                                  min={0}
+                                  disabled={disabled}
+                                  value={tier.minDaysBefore}
+                                  onChange={(e) =>
+                                    updateTier(idx, {
+                                      minDaysBefore: Math.max(0, Math.round(Number(e.target.value) || 0)),
+                                    })
+                                  }
+                                  className="w-16 rounded border border-slate-200 bg-white px-2 py-1 font-semibold"
+                                />
+                              </td>
+                              <td className="py-1.5 pr-2">
+                                <input
+                                  type="number"
+                                  min={0}
+                                  placeholder="Trở lên"
+                                  disabled={disabled}
+                                  value={tier.maxDaysBefore ?? ""}
+                                  onChange={(e) =>
+                                    updateTier(idx, {
+                                      maxDaysBefore:
+                                        e.target.value === ""
+                                          ? null
+                                          : Math.max(0, Math.round(Number(e.target.value) || 0)),
+                                    })
+                                  }
+                                  className="w-16 rounded border border-slate-200 bg-white px-2 py-1 font-semibold"
+                                />
+                              </td>
+                              <td className="py-1.5 pr-2">
+                                <input
+                                  type="number"
+                                  min={0}
+                                  max={100}
+                                  disabled={disabled}
+                                  value={tier.penaltyPercent}
+                                  onChange={(e) => {
+                                    const p = Math.min(100, Math.max(0, Math.round(Number(e.target.value) || 0)));
+                                    updateTier(idx, {
+                                      penaltyPercent: p,
+                                      refundPercent: tier.penaltyBase === "deposit" ? 100 : Math.max(0, 100 - p),
+                                    });
+                                  }}
+                                  className="w-16 rounded border border-slate-200 bg-white px-2 py-1 font-semibold"
+                                />
+                              </td>
+                              <td className="py-1.5">
+                                <select
+                                  disabled={disabled}
+                                  value={tier.penaltyBase || "total"}
+                                  onChange={(e) =>
+                                    updateTier(idx, {
+                                      penaltyBase: e.target.value as "deposit" | "total",
+                                    })
+                                  }
+                                  className="rounded border border-slate-200 bg-white px-2 py-1 font-semibold"
+                                >
+                                  <option value="deposit">Tiền cọc tour</option>
+                                  <option value="total">Giá tour / đơn</option>
+                                </select>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </details>
+              );
+            })()}
           <p className="flex shrink-0 items-start gap-2 text-[11px] leading-5 text-[#8490a5]">
             <Info size={14} className="mt-0.5 shrink-0" />
             Nội dung này sẽ hiển thị trên trang chi tiết tour.
