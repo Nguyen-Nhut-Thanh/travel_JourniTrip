@@ -4,19 +4,19 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { prisma } from '../../packages/database/src/index';
 import type { ServiceLog } from './membership-upgrader';
+import { VIETNAM_PROVINCES, VIETNAM_REGIONS } from 'shared';
 
 config({ path: resolve(__dirname, '../../.env'), quiet: true });
 
 export const PROVINCES_URL = 'https://huynhminhvangit.github.io/vn-region-api/data/provinces.json';
-export const LOCAL_PROVINCES_PATH = resolve(__dirname, '../data/provinces.json');
+export const LOCAL_PROVINCES_PATH = resolve(__dirname, '../../packages/shared/src/locations/vietnam-provinces.json');
 
 // Bộ 34 tỉnh/thành sau sáp nhập. Miền Trung bao gồm Tây Nguyên.
 // Đơn vị hợp nhất được phân miền theo tỉnh/thành mang tên hiện tại.
-export const REGIONS = [
-  { name: 'Miền Bắc', slug: 'mien-bac', codes: '01 04 08 11 12 14 15 19 20 22 24 25 31 33 37' },
-  { name: 'Miền Trung', slug: 'mien-trung', codes: '38 40 42 44 46 48 51 52 56 66 68' },
-  { name: 'Miền Nam', slug: 'mien-nam', codes: '75 79 80 82 86 91 92 96' }
-] as const;
+export const REGIONS = VIETNAM_REGIONS.map(region => ({
+  name: region.name, slug: region.slug,
+  codes: VIETNAM_PROVINCES.filter(province => province.region === region.key).map(province => province.code).join(' '),
+}));
 
 export function slugify(value: string): string {
   return value
@@ -198,7 +198,7 @@ export async function importLocations(
       log('info', `Đang tải bộ 34 tỉnh/thành từ file cục bộ: ${LOCAL_PROVINCES_PATH}`);
       const fileContent = (await readFile(LOCAL_PROVINCES_PATH, 'utf8')).replace(/^\uFEFF/, '');
       raw = JSON.parse(fileContent);
-      sourceDescription = 'Bộ dữ liệu chuẩn cục bộ (scripts_data/data/provinces.json)';
+      sourceDescription = 'Bộ dữ liệu chuẩn dùng chung (packages/shared/src/locations/vietnam-provinces.json)';
     } else {
       log('warn', 'Không tìm thấy file cục bộ, tự động tải online từ GitHub...');
       const response = await fetch(PROVINCES_URL, { signal: AbortSignal.timeout(20_000) });

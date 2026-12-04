@@ -3,10 +3,11 @@
 import { RecommendedTourCard } from "@/components/tour_cards/recommended/UserRecommendedTourCard";
 import { RecommendedTourCardSkeleton } from "@/components/tour_cards/recommended/UserRecommendedTourCardSkeleton";
 import { requestJson } from "@/lib/http/requestJson";
+import { useHorizontalTourSlider } from "@/lib/hooks/useHorizontalTourSlider";
 import { getUserSignals, saveUserSignals, SIGNALS_CHANGED_EVENT, SIGNALS_STORAGE_KEY } from "@/lib/hooks/userBehaviorSignals";
 import { ChevronLeft, ChevronRight, Sparkles } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { TourRecommendationItem, TourRecommendationsResponse } from "shared";
 
 export function TourRecommendationsSection() {
@@ -16,9 +17,7 @@ export function TourRecommendationsSection() {
   const [error, setError] = useState(false);
   const [hasFilters, setHasFilters] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [canScrollLeft, setCanScrollLeft] = useState(false);
-  const [canScrollRight, setCanScrollRight] = useState(false);
-  const sliderRef = useRef<HTMLDivElement>(null);
+  const { sliderRef, canScrollLeft, canScrollRight, scroll } = useHorizontalTourSlider(items.length, !loading);
 
   useEffect(() => {
     let controller: AbortController | undefined;
@@ -69,33 +68,6 @@ export function TourRecommendationsSection() {
     };
   }, [attempt]);
 
-  useEffect(() => {
-    const element = sliderRef.current;
-    if (!element) return;
-    const update = () => {
-      setCanScrollLeft(!loading && element.scrollLeft > 4);
-      setCanScrollRight(!loading && element.scrollLeft < element.scrollWidth - element.clientWidth - 4);
-    };
-    update();
-    element.addEventListener("scroll", update, { passive: true });
-    window.addEventListener("resize", update);
-    const observer = new ResizeObserver(update);
-    observer.observe(element);
-    return () => {
-      element.removeEventListener("scroll", update);
-      window.removeEventListener("resize", update);
-      observer.disconnect();
-    };
-  }, [items, loading]);
-
-  const scroll = (direction: "left" | "right") => {
-    const element = sliderRef.current;
-    if (!element) return;
-    const card = element.querySelector<HTMLElement>("article");
-    const amount = (card?.getBoundingClientRect().width || 560) + 16;
-    element.scrollBy({ left: direction === "left" ? -amount : amount, behavior: "smooth" });
-  };
-
   const personalized = items.some(item => item.is_personalized);
 
   return (
@@ -120,7 +92,7 @@ export function TourRecommendationsSection() {
           >
             Khám phá tất cả tour →
           </Link>
-          <div className="hidden items-center gap-3 md:flex">
+          <div className="hidden items-center gap-3 sm:flex">
             <button
               type="button"
               onClick={() => scroll("left")}
@@ -165,12 +137,13 @@ export function TourRecommendationsSection() {
         role="region"
         aria-label="Danh sách tour gợi ý"
         tabIndex={0}
-        className="grid auto-cols-[100%] grid-flow-col grid-rows-2 gap-4 overflow-x-auto overflow-y-hidden scroll-smooth px-1 pt-3 pb-6 [scrollbar-width:none] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 [&::-webkit-scrollbar]:hidden sm:auto-cols-[560px]"
+        className="tour-horizontal-slider home-tour-slider px-1 pt-3 pb-6 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
       >
         {loading
           ? Array.from({ length: 8 }, (_, index) => <RecommendedTourCardSkeleton key={index} />)
           : items.map(tour => <RecommendedTourCard key={tour.tour_id} tour={tour} subtitle={basis || undefined} />)}
       </div>
+      <p className="text-xs text-slate-500 lg:hidden">Vuốt ngang để xem thêm tour</p>
     </section>
   );
 }

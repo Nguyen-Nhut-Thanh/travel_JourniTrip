@@ -45,8 +45,9 @@ const WHY_CHOOSE_ITEMS = [
 export default function WhyChooseSection() {
   return (
     <section
+      id="why-choose"
       aria-labelledby="why-choose-heading"
-      className="relative isolate overflow-hidden bg-[radial-gradient(ellipse_at_72%_12%,#0d325c_0%,#071933_48%,#040b18_100%)] px-4 py-10 text-white sm:px-8 lg:px-14 lg:py-12"
+      className="relative isolate overflow-hidden bg-[#071933] bg-[radial-gradient(ellipse_at_72%_12%,#0d325c_0%,#071933_48%,#040b18_100%)] px-4 py-10 text-white sm:px-8 lg:px-14 lg:py-12"
     >
       <TopWaveDivider
         fillColor="#f7fcff"
@@ -57,7 +58,7 @@ export default function WhyChooseSection() {
         <header className="mb-10 sm:mb-12">
           <h2
             id="why-choose-heading"
-            className="max-w-2xl text-3xl sm:text-4xl lg:text-[44px] font-bold tracking-tight leading-tight text-white"
+            className="max-w-2xl text-2xl sm:text-3xl lg:text-[44px] font-bold tracking-tight leading-tight text-white"
           >
             Những lý do khiến bạn{" "}
             <span className="relative inline-block mt-1 sm:mt-0">
@@ -69,7 +70,7 @@ export default function WhyChooseSection() {
           </h2>
         </header>
 
-        <div className="grid grid-cols-1 gap-12 pt-4 md:grid-cols-3 md:gap-6 lg:gap-8">
+        <div className="grid grid-cols-1 gap-x-5 gap-y-12 pt-4 sm:grid-cols-2 sm:[&>article:last-child]:col-span-2 lg:grid-cols-3 lg:gap-6 lg:[&>article:last-child]:col-span-1 xl:gap-8">
           {WHY_CHOOSE_ITEMS.map((item) => (
             <WhyChooseCard key={item.theme} {...item} />
           ))}

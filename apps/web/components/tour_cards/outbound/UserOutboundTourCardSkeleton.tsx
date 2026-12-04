@@ -1,10 +1,10 @@
 export default function OutboundTourCardSkeleton() {
   return (
-    <div aria-hidden="true" className="flex h-[260px] w-full max-w-[560px] min-w-0 animate-pulse gap-3 overflow-hidden rounded-[20px] border border-blue-100 bg-[radial-gradient(ellipse_at_100%_20%,#e7f0ff_0%,transparent_35%),linear-gradient(135deg,#fff_40%,#f8fbff_100%)] p-3 shadow-[0_10px_28px_rgba(29,78,216,0.08)] max-sm:h-auto max-sm:flex-col">
-      <div className="relative h-full w-[36%] shrink-0 rounded-[14px_14px_40px_14px] bg-sky-100 max-sm:aspect-[16/10] max-sm:h-auto max-sm:w-full">
+    <div aria-hidden="true" className="flex h-[260px] w-full max-w-[560px] min-w-0 animate-pulse gap-3 overflow-hidden rounded-[20px] border border-blue-100 bg-[radial-gradient(ellipse_at_100%_20%,#e7f0ff_0%,transparent_35%),linear-gradient(135deg,#fff_40%,#f8fbff_100%)] p-3 shadow-[0_10px_28px_rgba(29,78,216,0.08)] max-lg:h-auto max-lg:flex-col">
+      <div className="relative h-full w-[36%] shrink-0 rounded-[14px_14px_40px_14px] bg-sky-100 max-lg:aspect-[16/10] max-lg:h-auto max-lg:w-full">
         <div className="absolute inset-0 bottom-1 right-1 rounded-[14px_14px_40px_14px] bg-slate-200" />
       </div>
-      <div className="flex min-w-0 flex-1 flex-col justify-between gap-2 max-sm:min-h-[220px]">
+      <div className="flex min-w-0 flex-1 flex-col justify-between gap-2 max-lg:min-h-[220px]">
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <div className="h-5 w-28 rounded-full bg-blue-50" />

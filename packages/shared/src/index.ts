@@ -128,7 +128,8 @@ export type { DateFilterInputProps, SearchDateInputProps, ConfirmDialogProps, Cu
 export type { UploadResponse } from "./common/upload";
 export type { FavFilterType, FavItem, FavSortType, FavoriteTourItem, ToggleFavoriteResult } from "./favorites/models";
 export type { ActiveBannerState, BannerItem, HeroBannerProps, UseHeroBannerSliderParams, UseHeroBannerSliderReturn } from "./home/banner";
-export type { FeaturedDestinationGroup, FeaturedDestinationItem, FeaturedDestinationsResponse, FeaturedTourItem, FeaturedTourResponse, FlashDealItem, FlashDealResponse, SeasonalShowcase } from "./home/models";
+export type { FeaturedDestinationGroup, FeaturedDestinationItem, FeaturedDestinationsResponse, FeaturedTourItem, FeaturedTourResponse, FlashDealItem, FlashDealResponse, SeasonalShowcase, SeasonalShowcasePayload } from "./home/models";
+export { seasonalShowcasePayloadSchema, SEASONAL_SHOWCASE_MAX_IMAGES } from "./home/seasonal-showcase";
 export type { DestinationCardProps, FeaturedTourCardProps, SeasonalShowcaseProps, WhyChooseCardProps } from "./home/props";
 export type { FlashDealTourRecord, RankedTourCandidate } from "./home/records";
 export { LOCATION_TYPE_BY_LEVEL } from "./locations/constants";
@@ -136,6 +137,7 @@ export type { LocationDetailLite, LocationLite } from "./locations/models";
 export type { NavItem, NavLocationData, NavigationItemWithIcon } from "./navigation/types";
 export type {
   TourCompareVerdict,
+  TourCompareAnalysis,
   TourCompareMatrixRow,
   TourCompareItemSummary,
   TourCompareResult,
@@ -144,6 +146,7 @@ export type {
   TourRecommendationItem,
   TourRecommendationsResponse,
 } from "./recommendations/contracts";
+export { tourCompareAnalysisSchema } from "./recommendations/contracts";
 export type { CreateReplyPayload, CreateReviewPayload } from "./reviews/contracts";
 export type { RatingBreakdownItem, ReviewItem } from "./reviews/models";
 export type { TourReviewsSectionProps } from "./reviews/props";
@@ -181,3 +184,4 @@ export { normalizeSearchText, matchesSearchText, getSearchHighlightRanges } from
 export { getMatchingTourSchedules, matchesAdminTourSearch } from "./admin/tours/search";
 export type { AdminTourSearchSchedule } from "./admin/tours/models";
 export * from './booking/settlement';
+export { VIETNAM_PROVINCES, VIETNAM_REGIONS, canonicalVietnamProvince } from "./locations/vietnam";

@@ -3,28 +3,17 @@
 import FlashDealCard from "@/components/tour_cards/flash_deal/UserFlashDealCard";
 import FlashDealCardSkeleton from "@/components/tour_cards/flash_deal/UserFlashDealCardSkeleton";
 import { getFlashDeals } from "@/lib/home/api";
+import { useHorizontalTourSlider } from "@/lib/hooks/useHorizontalTourSlider";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { FlashDealItem } from "shared";
 
 export default function FlashDealsSection() {
   const [items, setItems] = useState<FlashDealItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [canScrollLeft, setCanScrollLeft] = useState(false);
-  const [canScrollRight, setCanScrollRight] = useState(false);
-
-  const sliderRef = useRef<HTMLDivElement | null>(null);
-
-  const updateScrollState = () => {
-    const el = sliderRef.current;
-    if (!el) return;
-
-    const maxScrollLeft = el.scrollWidth - el.clientWidth;
-    setCanScrollLeft(el.scrollLeft > 4);
-    setCanScrollRight(el.scrollLeft < maxScrollLeft - 4);
-  };
+  const { sliderRef, canScrollLeft, canScrollRight, scroll: scrollSlider } = useHorizontalTourSlider(items.length, !loading);
 
   useEffect(() => {
     let active = true;
@@ -57,65 +46,28 @@ export default function FlashDealsSection() {
     };
   }, []);
 
-  useEffect(() => {
-    const el = sliderRef.current;
-    if (!el) return;
-
-    updateScrollState();
-
-    const handleScroll = () => updateScrollState();
-    const handleResize = () => updateScrollState();
-
-    el.addEventListener("scroll", handleScroll, { passive: true });
-    window.addEventListener("resize", handleResize);
-
-    const timeout = window.setTimeout(() => {
-      updateScrollState();
-    }, 100);
-
-    return () => {
-      el.removeEventListener("scroll", handleScroll);
-      window.removeEventListener("resize", handleResize);
-      window.clearTimeout(timeout);
-    };
-  }, [items, loading]);
-
-  const scrollSlider = (direction: "left" | "right") => {
-    const el = sliderRef.current;
-    if (!el) return;
-
-    const cardWidth = 326;
-    const gap = 24;
-    const amount = cardWidth + gap;
-
-    el.scrollBy({
-      left: direction === "left" ? -amount : amount,
-      behavior: "smooth",
-    });
-  };
-
   return (
     <section
       data-seasonal-flash="true"
-      className="bg-[#eef8ff] px-4 py-4 sm:px-6 lg:px-20 transition-colors duration-700"
+      className="bg-[#eef8ff] px-4 py-4 sm:px-6 lg:px-8 xl:px-20 transition-colors duration-700"
     >
       <div className="mx-auto max-w-[1440px]">
         <div className="mb-8 flex items-end justify-between gap-4">
           <div className="space-y-4">
             <div className="relative inline-block">
-              <h2 className="text-3xl font-black uppercase tracking-tight text-[#0f5cab] sm:text-4xl">
+              <h2 className="text-2xl font-black uppercase tracking-tight text-[#0f5cab] sm:text-4xl">
                 ƯU ĐÃI GIỜ CHÓT
               </h2>
               <span className="absolute -bottom-2 left-0 h-[4px] w-full rounded-full bg-[#0f5cab]" />
             </div>
 
-            <p className="max-w-2xl text-base font-medium text-slate-700 sm:text-lg">
+            <p className="max-w-2xl text-sm font-medium leading-6 text-slate-700 sm:text-base">
               Nhanh tay nắm bắt cơ hội giảm giá cuối cùng. Đặt ngay để không bỏ
               lỡ!
             </p>
           </div>
 
-          <div className="hidden items-center gap-3 md:flex">
+          <div className="hidden shrink-0 items-center gap-3 sm:flex">
             <button
               type="button"
               onClick={() => scrollSlider("left")}
@@ -164,18 +116,15 @@ export default function FlashDealsSection() {
           <>
             <div
               ref={sliderRef}
-              className="flash-deals-slider flex gap-6 overflow-x-auto scroll-smooth pb-3"
-              style={{
-                msOverflowStyle: "none",
-                scrollbarWidth: "none",
-              }}
+              className="tour-horizontal-slider flex gap-4 pb-3 lg:gap-6"
             >
               {items.map((item) => (
                 <FlashDealCard key={item.schedule_id} item={item} />
               ))}
             </div>
 
-            <div className="mt-10 flex justify-center">
+            <p className="mt-1 text-xs text-slate-500 sm:hidden">Vuốt ngang để xem thêm ưu đãi</p>
+            <div className="mt-6 flex justify-center sm:mt-10">
               <Link
                 href="/tours?deal=flash"
                 className="inline-flex h-12 items-center justify-center rounded-xl border border-[#0f5cab] px-8 text-lg font-bold text-[#0f5cab] transition hover:bg-[#0f5cab] hover:text-white"

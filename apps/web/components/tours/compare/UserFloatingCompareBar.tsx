@@ -1,16 +1,17 @@
 "use client";
 
-import { useTourCompare } from "@/lib/hooks/useTourCompare";
+import { MAX_COMPARE_TOURS, useTourCompare } from "@/lib/hooks/useTourCompare";
 import { useUserBehaviorTracker } from "@/lib/hooks/useUserBehavior";
-import { formatVND } from "@/lib/utils/currency";
-import { Scale, Sparkles, Trash2, X } from "lucide-react";
-import { useState } from "react";
+import { Scale, Trash2, X } from "lucide-react";
+import { useEffect, useState } from "react";
 import { TourComparisonModal } from "./UserTourComparisonModal";
 
 export function FloatingCompareBar() {
   useUserBehaviorTracker();
   const { tours, count, removeTour, clearTours } = useTourCompare();
   const [modalOpen, setModalOpen] = useState(false);
+
+  useEffect(() => { if (count < 2) setModalOpen(false); }, [count]);
 
   if (count === 0) return null;
 
@@ -20,14 +21,14 @@ export function FloatingCompareBar() {
     <>
       <aside
         aria-label="Thanh so sánh tour"
-        className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[110] flex w-[min(94vw,560px)] items-center justify-between gap-3 rounded-full border border-blue-200/90 bg-white/95 px-4 py-2.5 shadow-[0_12px_36px_rgba(29,78,216,0.22)] backdrop-blur-md animate-in slide-in-from-bottom-6 duration-200"
+        className="fixed bottom-5 left-1/2 z-[110] flex w-[min(94vw,560px)] -translate-x-1/2 items-center justify-between gap-3 rounded-2xl border border-blue-200/90 bg-white/95 px-3 py-2.5 shadow-[0_12px_36px_rgba(29,78,216,0.18)] backdrop-blur-md"
       >
         {/* Thumbnails list */}
         <div className="flex items-center gap-2 overflow-x-auto min-w-0 flex-1 py-0.5">
           {tours.map((tour) => (
             <div
               key={tour.tour_id}
-              className="group relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-blue-200 bg-slate-100 shadow-2xs"
+              className="group relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-blue-200 bg-slate-100"
               title={tour.name}
             >
               <img
@@ -39,7 +40,7 @@ export function FloatingCompareBar() {
                 type="button"
                 aria-label={`Bỏ tour ${tour.name}`}
                 onClick={() => removeTour(tour.tour_id)}
-                className="absolute inset-0 flex items-center justify-center bg-slate-900/60 text-white opacity-0 transition group-hover:opacity-100"
+                className="absolute right-0 top-0 flex h-4 w-4 items-center justify-center rounded-bl-md bg-slate-900/70 text-white transition hover:bg-slate-900"
               >
                 <X size={14} />
               </button>
@@ -47,10 +48,10 @@ export function FloatingCompareBar() {
           ))}
 
           {/* Empty slot placeholder */}
-          {Array.from({ length: 3 - count }).map((_, i) => (
+          {Array.from({ length: Math.max(0, MAX_COMPARE_TOURS - count) }).map((_, i) => (
             <div
               key={i}
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-dashed border-slate-300 bg-slate-50 text-[10px] text-slate-400"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50 text-[10px] text-slate-400"
               title="Thêm tour để so sánh"
             >
               +
@@ -58,7 +59,7 @@ export function FloatingCompareBar() {
           ))}
 
           <span className="ml-1 hidden sm:inline text-xs font-semibold text-slate-700 whitespace-nowrap">
-            {count}/3 tour
+            {count}/{MAX_COMPARE_TOURS} tour
           </span>
         </div>
 
@@ -68,6 +69,7 @@ export function FloatingCompareBar() {
             type="button"
             onClick={clearTours}
             title="Xóa tất cả"
+            aria-label="Xóa tất cả tour so sánh"
             className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition"
           >
             <Trash2 size={15} />
@@ -79,12 +81,12 @@ export function FloatingCompareBar() {
             onClick={() => setModalOpen(true)}
             className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold text-white shadow-md transition ${
               canCompare
-                ? "bg-gradient-to-r from-blue-600 to-indigo-700 hover:from-blue-700 hover:to-indigo-800 hover:scale-105 active:scale-95"
+                ? "bg-blue-600 hover:bg-blue-700"
                 : "bg-slate-300 text-slate-500 cursor-not-allowed shadow-none"
             }`}
           >
-            <Sparkles size={14} className={canCompare ? "text-amber-300 animate-pulse" : ""} />
-            <span>So sánh bằng AI ({count}/3)</span>
+            <Scale size={15} />
+            <span>So sánh ({count})</span>
           </button>
         </div>
       </aside>

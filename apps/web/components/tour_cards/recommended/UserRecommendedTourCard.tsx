@@ -20,7 +20,7 @@ import {
   Target,
 } from "lucide-react";
 import Link from "next/link";
-import { useId } from "react";
+import { memo, useId } from "react";
 import type { TourRecommendationItem } from "shared";
 
 export type RecommendedTourCardData = TourRecommendationItem;
@@ -31,7 +31,7 @@ export type RecommendedTourCardProps = {
   className?: string;
 };
 
-export function RecommendedTourCard({
+export const RecommendedTourCard = memo(function RecommendedTourCard({
   tour,
   subtitle = "Các hành trình đang mở bán",
   className = "",
@@ -96,9 +96,9 @@ export function RecommendedTourCard({
   return (
     <article
       aria-labelledby={`${id}-title`}
-      className={`group relative isolate mt-5 grid w-full min-w-0 grid-cols-1 gap-3 p-3 text-slate-800 drop-shadow-[0_10px_28px_rgba(29,78,216,0.10)] transition duration-300 before:absolute before:inset-0 before:-z-10 before:rounded-[22px] before:border before:border-blue-100 before:bg-[radial-gradient(ellipse_at_100%_20%,#e7f0ff_0%,transparent_35%),linear-gradient(135deg,#fff_40%,#f8fbff_100%)] before:content-[''] hover:-translate-y-0.5 hover:drop-shadow-[0_16px_36px_rgba(29,78,216,0.15)] motion-reduce:transform-none motion-reduce:transition-none sm:grid-cols-[34%_minmax(0,1fr)] ${className}`}
+      className={`group relative isolate mt-5 grid w-full min-w-0 grid-cols-1 gap-3 p-3 text-slate-800 transition-transform duration-300 before:absolute before:inset-0 before:-z-10 before:rounded-[22px] before:border before:border-blue-100 before:bg-[radial-gradient(ellipse_at_100%_20%,#e7f0ff_0%,transparent_35%),linear-gradient(135deg,#fff_40%,#f8fbff_100%)] before:shadow-[0_10px_28px_rgba(29,78,216,0.10)] before:content-[''] hover:-translate-y-0.5 motion-reduce:transform-none motion-reduce:transition-none lg:grid-cols-[34%_minmax(0,1fr)] ${className}`}
     >
-      <header className="absolute -top-5 left-0 w-[228px] min-w-[204px] rounded-t-[20px] bg-white px-[13px] py-2.5 shadow-[inset_1px_1px_0_#dbeafe] sm:w-[calc((100%_-_24px)*0.34_+_14px)]">
+      <header className="absolute -top-5 left-0 w-[228px] min-w-[204px] rounded-t-[20px] bg-white px-[13px] py-2.5 shadow-[inset_1px_1px_0_#dbeafe] lg:w-[calc((100%_-_24px)*0.34_+_14px)]">
         <p className="flex items-center gap-1.5 whitespace-nowrap text-xs font-extrabold leading-[18px] text-blue-700">
           <Sparkles className="h-3.5 w-3.5 shrink-0 text-blue-600" />
           {personalized ? "Gợi ý dành riêng cho bạn" : "Gợi ý khám phá hành trình"}
@@ -111,7 +111,7 @@ export function RecommendedTourCard({
         </p>
       </header>
 
-      <figure className="relative isolate mt-7 h-[180px] sm:h-auto sm:min-h-[220px]">
+      <figure className="relative isolate mt-7 h-[180px] lg:h-auto lg:min-h-[220px]">
         {/* SVG giữ đường cong theo từng instance; mọi kiểu dáng dùng class Tailwind. */}
         <svg
           className="absolute inset-0 h-full w-full overflow-visible"
@@ -131,11 +131,6 @@ export function RecommendedTourCard({
               <stop offset=".5" stopColor="#dbeafe" stopOpacity=".8" />
               <stop offset="1" stopColor="#bae6fd" stopOpacity=".7" />
             </linearGradient>
-            <linearGradient id={`${id}-shade`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset=".45" stopColor="#0f172a" stopOpacity="0" />
-              <stop offset=".7" stopColor="#0f172a" stopOpacity=".15" />
-              <stop offset="1" stopColor="#0f172a" stopOpacity=".5" />
-            </linearGradient>
           </defs>
           <rect
             width="100%"
@@ -144,32 +139,23 @@ export function RecommendedTourCard({
             fill={`url(#${id}-back-fill)`}
             clipPath={`url(#${id}-back)`}
           />
-          <rect
-            width="100%"
-            height="100%"
-            className="fill-sky-100"
-            clipPath={`url(#${id}-photo)`}
-          />
-          <image
-            href={imageUrl}
-            width="100%"
-            height="100%"
-            preserveAspectRatio="xMidYMid slice"
-            clipPath={`url(#${id}-photo)`}
-          />
-          <rect
-            width="100%"
-            height="100%"
-            fill={`url(#${id}-shade)`}
-            clipPath={`url(#${id}-photo)`}
-          />
         </svg>
+        <div className="absolute inset-0 overflow-hidden bg-sky-100" style={{ clipPath: `url(#${id}-photo)` }}>
+          <img
+            src={imageUrl}
+            alt={tour.name}
+            loading="lazy"
+            decoding="async"
+            className="h-full w-full object-cover"
+          />
+          <div className="absolute inset-0 bg-[linear-gradient(180deg,transparent_45%,rgba(15,23,42,.15)_70%,rgba(15,23,42,.5)_100%)]" />
+        </div>
         <Link
           href={href}
           aria-label={`Xem tour ${tour.name}`}
           className="absolute inset-0 z-10 rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
         />
-        <span className="pointer-events-none absolute left-3.5 top-3.5 max-w-[calc(100%_-_70px)] truncate rounded-full bg-[#2563eb]/65 px-2.5 py-1 text-[10px] font-semibold leading-4 text-white shadow-md shadow-blue-950/20 backdrop-blur-lg">
+        <span className="pointer-events-none absolute left-3.5 top-3.5 max-w-[calc(100%_-_70px)] truncate rounded-full bg-[#2563eb]/90 px-2.5 py-1 text-[10px] font-semibold leading-4 text-white shadow-md shadow-blue-950/20">
           {personalized ? "Tour theo hoạt động của bạn" : "Hành trình đang mở bán"}
         </span>
         <FavoriteButton
@@ -178,9 +164,9 @@ export function RecommendedTourCard({
           onClick={handleFavoriteClick}
           label={favorite ? "Bỏ khỏi yêu thích" : "Thêm vào yêu thích"}
           iconClassName="h-4 w-4"
-          className={`absolute right-3.5 top-3.5 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-white/65 shadow-md ring-2 ring-white/40 backdrop-blur-lg transition hover:scale-105 hover:bg-white/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:opacity-50 ${favorite ? "text-red-500" : "text-slate-500"}`}
+          className={`absolute right-3.5 top-3.5 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-white/90 shadow-md ring-2 ring-white/40 transition hover:scale-105 hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:opacity-50 ${favorite ? "text-red-500" : "text-slate-500"}`}
         />
-        <figcaption className="pointer-events-none absolute bottom-5 left-4 inline-flex max-w-[calc(100%_-_30px)] items-center gap-1.5 rounded-full border border-white/15 bg-slate-900/50 px-3.5 py-1.5 text-xs font-medium leading-4 text-white backdrop-blur-md">
+        <figcaption className="pointer-events-none absolute bottom-5 left-4 inline-flex max-w-[calc(100%_-_30px)] items-center gap-1.5 rounded-full border border-white/15 bg-slate-900/80 px-3.5 py-1.5 text-xs font-medium leading-4 text-white">
           <MapPin className="h-3.5 w-3.5 shrink-0" />
           <span className="truncate">{location}</span>
         </figcaption>
@@ -335,4 +321,4 @@ export function RecommendedTourCard({
       </div>
     </article>
   );
-}
+});

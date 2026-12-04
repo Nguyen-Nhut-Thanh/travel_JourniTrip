@@ -49,7 +49,7 @@ export default function FeaturedToursSection() {
   return (
     <section
       data-seasonal-featured="true"
-      className="relative overflow-hidden bg-[#dff0ff] px-4 py-14 sm:px-6 lg:px-10 xl:px-16 transition-colors duration-700"
+      className="relative overflow-hidden bg-[#dff0ff] px-4 py-10 sm:px-6 sm:py-14 lg:px-10 xl:px-16 transition-colors duration-700"
     >
       {/* Họa tiết trang trí SVG nét đứt ở góc dưới bên trái */}
       <div className="pointer-events-none absolute bottom-0 left-0 h-44 w-44 opacity-20">
@@ -72,13 +72,13 @@ export default function FeaturedToursSection() {
 
       <div className="relative mx-auto max-w-7xl">
         {/* Header của Section */}
-        <div className="mb-8 flex flex-col items-start justify-between gap-4 md:flex-row md:items-end">
+        <div className="mb-8 flex flex-col items-start justify-between gap-4 lg:flex-row lg:items-end">
           <div>
             <p className="mb-2 text-sm font-semibold uppercase tracking-[2px] text-red-500">
               Tour bán chạy
             </p>
 
-            <h2 className="text-3xl font-black leading-tight text-slate-900 md:text-4xl">
+            <h2 className="text-2xl font-black leading-tight text-slate-900 sm:text-3xl lg:text-4xl">
               Hành trình được yêu thích
             </h2>
 
@@ -99,7 +99,7 @@ export default function FeaturedToursSection() {
 
         {/* Danh sách các tour bán chạy */}
         {loading ? (
-          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:gap-6 xl:grid-cols-4">
             {Array.from({ length: 8 }).map((_, index) => (
               <FeaturedTourCardSkeleton key={index} />
             ))}
@@ -113,7 +113,7 @@ export default function FeaturedToursSection() {
             Hiện chưa có tour bán chạy.
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:gap-6 xl:grid-cols-4">
             {items.map((item) => (
               <FeaturedTourCard key={item.schedule_id} item={item} />
             ))}

@@ -1,4 +1,4 @@
-import type { Banner, SeasonalThemeConfig } from "shared";
+import type { Banner, SeasonalShowcase, SeasonalThemeConfig } from "shared";
 
 import { API_BASE as API_BASE_URL } from "@/lib/http/config";
 
@@ -9,6 +9,16 @@ const DEFAULT_SEASONAL_THEME: SeasonalThemeConfig = {
   enableColors: true,
   particleDensity: "normal",
 };
+
+export async function getPublicSeasonalShowcase(): Promise<SeasonalShowcase | null> {
+  try {
+    const response = await fetch(`${API_BASE_URL}/banners/seasonal-showcase`, { cache: "no-store" });
+    if (!response.ok) return null;
+    return await response.json();
+  } catch {
+    return null;
+  }
+}
 
 export async function getPublicSeasonalTheme(): Promise<SeasonalThemeConfig> {
   try {

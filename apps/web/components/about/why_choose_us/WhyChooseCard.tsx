@@ -2,23 +2,23 @@ import { Check, type LucideIcon } from "lucide-react";
 
 const themes = {
   teal: {
-    outer: "border-[1.5px] border-[rgba(45,212,191,0.55)] bg-[linear-gradient(180deg,rgba(45,212,191,0.08)_0%,rgba(13,38,56,0.25)_100%)] shadow-[0_15px_35px_-10px_rgba(0,0,0,0.5),0_0_25px_rgba(45,212,191,0.12)] hover:border-[rgba(94,234,212,0.9)] hover:shadow-[0_20px_40px_-10px_rgba(0,0,0,0.6),0_0_35px_rgba(45,212,191,0.3)]",
-    inner: "border border-[rgba(94,234,212,0.35)] bg-[linear-gradient(165deg,rgba(20,62,78,0.55)_0%,rgba(11,29,46,0.72)_100%)]",
-    orb: "bg-[radial-gradient(circle_at_30%_30%,rgba(94,234,212,0.45),rgba(20,75,88,0.75))] border-[1.5px] border-[rgba(153,246,228,0.75)] shadow-[0_0_25px_rgba(45,212,191,0.5),inset_0_0_12px_rgba(255,255,255,0.35)]",
+    outer: "border-[1.5px] border-teal-400/55 bg-[#0c2938] hover:border-teal-200/90",
+    inner: "border border-teal-200/35 bg-[linear-gradient(165deg,#12394b_0%,#0b1d2e_100%)]",
+    orb: "border-[1.5px] border-teal-100/75 bg-[radial-gradient(circle_at_30%_30%,#459f9c,#144b58)] shadow-[0_0_16px_rgba(45,212,191,0.25)]",
     tag: "bg-[linear-gradient(90deg,#5eead4_0%,#f9a8d4_100%)]",
     accent: "text-teal-300 border-teal-300/15"
   },
   blue: {
-    outer: "border-[1.5px] border-[rgba(96,165,250,0.55)] bg-[linear-gradient(180deg,rgba(96,165,250,0.08)_0%,rgba(15,32,62,0.25)_100%)] shadow-[0_15px_35px_-10px_rgba(0,0,0,0.5),0_0_25px_rgba(96,165,250,0.12)] hover:border-[rgba(147,197,253,0.9)] hover:shadow-[0_20px_40px_-10px_rgba(0,0,0,0.6),0_0_35px_rgba(96,165,250,0.3)]",
-    inner: "border border-[rgba(147,197,253,0.35)] bg-[linear-gradient(165deg,rgba(28,54,92,0.55)_0%,rgba(12,26,48,0.72)_100%)]",
-    orb: "bg-[radial-gradient(circle_at_30%_30%,rgba(147,197,253,0.45),rgba(30,58,105,0.75))] border-[1.5px] border-[rgba(191,219,254,0.75)] shadow-[0_0_25px_rgba(96,165,250,0.5),inset_0_0_12px_rgba(255,255,255,0.35)]",
+    outer: "border-[1.5px] border-blue-400/55 bg-[#10243e] hover:border-blue-300/90",
+    inner: "border border-blue-300/35 bg-[linear-gradient(165deg,#1c365c_0%,#0c1a30_100%)]",
+    orb: "border-[1.5px] border-blue-200/75 bg-[radial-gradient(circle_at_30%_30%,#7298bd,#1e3a69)] shadow-[0_0_16px_rgba(96,165,250,0.25)]",
     tag: "bg-[linear-gradient(90deg,#7dd3fc_0%,#f9a8d4_100%)]",
     accent: "text-sky-300 border-sky-300/15"
   },
   gold: {
-    outer: "border-[1.5px] border-[rgba(251,191,36,0.55)] bg-[linear-gradient(180deg,rgba(251,191,36,0.08)_0%,rgba(36,36,48,0.25)_100%)] shadow-[0_15px_35px_-10px_rgba(0,0,0,0.5),0_0_25px_rgba(251,191,36,0.12)] hover:border-[rgba(253,224,71,0.9)] hover:shadow-[0_20px_40px_-10px_rgba(0,0,0,0.6),0_0_35px_rgba(251,191,36,0.28)]",
-    inner: "border border-[rgba(253,230,138,0.35)] bg-[linear-gradient(165deg,rgba(58,56,62,0.52)_0%,rgba(16,28,46,0.74)_100%)]",
-    orb: "bg-[radial-gradient(circle_at_30%_30%,rgba(253,224,71,0.45),rgba(85,72,42,0.75))] border-[1.5px] border-[rgba(254,240,138,0.75)] shadow-[0_0_25px_rgba(251,191,36,0.45),inset_0_0_12px_rgba(255,255,255,0.35)]",
+    outer: "border-[1.5px] border-amber-400/55 bg-[#242430] hover:border-yellow-300/90",
+    inner: "border border-amber-200/35 bg-[linear-gradient(165deg,#3a383e_0%,#101c2e_100%)]",
+    orb: "border-[1.5px] border-amber-100/75 bg-[radial-gradient(circle_at_30%_30%,#a59948,#55482a)] shadow-[0_0_16px_rgba(251,191,36,0.25)]",
     tag: "bg-[linear-gradient(90deg,#bae6fd_0%,#fde047_100%)]",
     accent: "text-amber-300 border-amber-300/15"
   },
@@ -36,10 +36,10 @@ type WhyChooseCardProps = {
 export default function WhyChooseCard({ title, description, icon: Icon, theme, tag, benefits }: WhyChooseCardProps) {
   const colors = themes[theme];
   return (
-    <article className={`relative rounded-[22px] p-1.5 transition-[translate,transform,box-shadow,border-color] duration-600 ease-[cubic-bezier(0.4,0,0.2,1)] motion-safe:hover:-translate-y-2 ${colors.outer}`}>
-      <div className={`relative flex h-full flex-col rounded-[17px] px-6 pb-5 pt-8 backdrop-blur-[14px] ${colors.inner}`}>
-        <div className={`absolute -top-9 left-1/2 flex size-16 -translate-x-1/2 items-center justify-center rounded-full backdrop-blur-md ${colors.orb}`}>
-          <Icon aria-hidden="true" className={`size-8 drop-shadow-[0_0_8px_currentColor] ${colors.accent}`} />
+    <article className={`relative rounded-[22px] p-1.5 shadow-[0_12px_24px_rgba(0,0,0,0.18)] transition-colors duration-200 ${colors.outer}`}>
+      <div className={`relative flex h-full flex-col rounded-[17px] px-6 pb-5 pt-8 ${colors.inner}`}>
+        <div className={`absolute -top-9 left-1/2 flex size-16 -translate-x-1/2 items-center justify-center rounded-full ${colors.orb}`}>
+          <Icon aria-hidden="true" className={`size-8 ${colors.accent}`} />
         </div>
         <div className="mb-3 flex justify-end">
           <span className={`rounded-full px-3 py-1 text-[11px] font-extrabold uppercase tracking-wide text-slate-900 shadow-sm ${colors.tag}`}>{tag}</span>

@@ -67,21 +67,21 @@ export function HomeVoucherCard({
   }, [usagePercent]);
 
 return (
-    <article className="voucher-shimmer group relative flex min-w-[340px] max-w-[420px] flex-1 overflow-hidden rounded-2xl border border-blue-100/80 bg-white shadow-[0_8px_25px_-6px_rgba(37,99,235,0.12)] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_14px_32px_-6px_rgba(37,99,235,0.22)] sm:min-w-[380px]">
+    <article className="voucher-shimmer group relative flex w-[min(100%,420px)] min-w-0 max-w-[420px] flex-none overflow-hidden rounded-2xl border border-blue-100/80 bg-white shadow-[0_8px_25px_-6px_rgba(37,99,235,0.12)] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_14px_32px_-6px_rgba(37,99,235,0.22)] sm:w-[380px]">
       
       {/* HIỆU ỨNG ÁNH KIM CHẠY NGANG (Đã thêm lại vào đây) */}
       <div className="voucher-shimmer-beam" />
 
       {/* 1. VIỀN TRÁI: Cố định, luôn hiện */}
-      <div className="absolute left-0 right-[140px] top-0 z-10 h-1.5 rounded-tl-2xl bg-gradient-to-r from-sky-400 to-blue-600 sm:right-[155px]" />
+      <div className="absolute left-0 right-[112px] top-0 z-10 h-1.5 rounded-tl-2xl bg-gradient-to-r from-sky-400 to-blue-600 sm:right-[155px]" />
 
       {/* 2. VIỀN PHẢI: Cố định ở trên cùng (thẳng hàng viền trái), KHÔNG bị nghiêng theo cuống, CHỈ hiện khi đã xé */}
       {copied && (
-        <div className="absolute right-0 top-0 z-10 h-1.5 w-[140px] rounded-tr-2xl bg-gradient-to-r from-blue-600 to-indigo-600 sm:w-[155px]" />
+        <div className="absolute right-0 top-0 z-10 h-1.5 w-[112px] rounded-tr-2xl bg-gradient-to-r from-blue-600 to-indigo-600 sm:w-[155px]" />
       )}
 
       {/* Phần thân trái */}
-      <div className="flex min-w-0 flex-1 flex-col justify-between p-4 pt-5 sm:p-5 sm:pt-6">
+      <div className="flex min-w-0 flex-1 flex-col justify-between p-3 pt-5 sm:p-5 sm:pt-6">
         <div>
           <span className="mb-2.5 inline-flex max-w-full items-center gap-1.5 truncate rounded-md bg-blue-50 px-2.5 py-0.5 text-[11px] font-bold uppercase text-blue-600">
             <Sparkles size={12} className="shrink-0 text-amber-500" />
@@ -127,7 +127,7 @@ return (
 
       {/* Phần cuống vé bên phải */}
       <div
-        className={`relative z-20 flex w-[140px] shrink-0 origin-top-left flex-col items-center justify-center rounded-r-2xl border-l-2 border-dashed border-slate-300 p-4 text-center transition-all duration-[450ms] ease-[cubic-bezier(0.34,1.56,0.64,1)] sm:w-[155px] sm:p-5 ${
+        className={`relative z-20 flex w-[112px] shrink-0 origin-top-left flex-col items-center justify-center rounded-r-2xl border-l-2 border-dashed border-slate-300 p-2 text-center transition-all duration-[450ms] ease-[cubic-bezier(0.34,1.56,0.64,1)] sm:w-[155px] sm:p-5 ${
           copied ? "bg-blue-50/70" : "bg-white"
         }`}
         style={{
@@ -157,7 +157,7 @@ return (
           <button
             type="button"
             onClick={handleCopy}
-            className={`inline-flex w-full items-center justify-center gap-1.5 rounded-full px-2 py-2 text-xs font-bold text-white shadow-sm transition-all active:scale-95 sm:px-3 ${
+            className={`inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-full px-2 py-2 text-xs font-bold text-white shadow-sm transition-all active:scale-95 sm:px-3 ${
               copied
                 ? "bg-emerald-500 shadow-emerald-200 hover:bg-emerald-600"
                 : "bg-blue-600 shadow-blue-200 hover:bg-blue-700"
@@ -171,7 +171,7 @@ return (
 
           <Link
             href="/tours"
-            className="inline-flex w-full items-center justify-center gap-1 py-0.5 text-xs font-semibold text-slate-700 transition hover:text-blue-600"
+            className="inline-flex min-h-11 w-full items-center justify-center gap-1 py-1 text-xs font-semibold text-slate-700 transition hover:text-blue-600"
           >
             <span>Dùng ngay</span>
             <ArrowRight size={12} />
@@ -180,7 +180,7 @@ return (
           <button
             type="button"
             onClick={() => onOpenDetail?.(voucher)}
-            className="inline-flex w-full items-center justify-center gap-1 py-0.5 text-[11px] text-slate-400 transition hover:text-slate-600"
+            className="inline-flex min-h-11 w-full items-center justify-center gap-1 py-1 text-[11px] text-slate-500 transition hover:text-slate-700"
           >
             <Info size={12} />
             <span>Xem chi tiết</span>

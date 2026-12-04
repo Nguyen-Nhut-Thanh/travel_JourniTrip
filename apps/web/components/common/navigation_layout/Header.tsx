@@ -7,13 +7,15 @@ import { useNavLocationData } from "@/lib/navigation/useNavLocationData";
 import { ChevronDown, Globe, Loader2, MapPin, Menu, User, X, } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 /** Hiển thị thanh điều hướng chung, menu điểm đến và tài khoản trên máy tính, điện thoại. */
 export default function Header() {
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [expandedItems, setExpandedItems] = useState<string[]>([]);
+  const mobileMenuRef = useRef<HTMLDivElement>(null);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
   const pathname = usePathname();
   const safePathname = pathname ?? "";
   const isAdmin = safePathname.startsWith("/admin");
@@ -37,6 +39,38 @@ export default function Header() {
   }, [isHome]);
 
   const isLight = !isHome || isScrolled;
+
+  useEffect(() => {
+    if (!isMenuOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    mobileMenuRef.current?.querySelector<HTMLButtonElement>('button[aria-label="Đóng menu"]')?.focus();
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setIsMenuOpen(false);
+      if (event.key !== "Tab") return;
+      const targets = Array.from(mobileMenuRef.current?.querySelectorAll<HTMLElement>('a[href], button:not([disabled])') ?? [])
+        .filter(element => !element.closest('[inert]'));
+      const first = targets[0];
+      const last = targets.at(-1);
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last?.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first?.focus();
+      }
+    };
+    const desktop = window.matchMedia("(min-width: 1280px) and (hover: hover) and (pointer: fine)");
+    const closeOnDesktop = () => { if (desktop.matches) setIsMenuOpen(false); };
+    desktop.addEventListener("change", closeOnDesktop);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", handleKeyDown);
+      desktop.removeEventListener("change", closeOnDesktop);
+      menuButtonRef.current?.focus();
+    };
+  }, [isMenuOpen]);
 
   useEffect(() => {
     const checkAuth = () => {
@@ -63,11 +97,11 @@ export default function Header() {
       {/* Desktop Header Overlay */}
       <header
         suppressHydrationWarning
-        className={`z-40 flex w-full items-center justify-between px-[42px] py-3.5 transition-all duration-300 max-[991px]:px-6 max-[991px]:py-3.5 ${
+        className={`z-40 flex min-h-16 w-full items-center justify-between gap-3 px-4 py-2.5 transition-colors duration-300 sm:px-6 xl:px-[42px] xl:py-3.5 ${
           !isHome
             ? "sticky top-0 border-b border-gray-100 bg-white"
             : isScrolled
-              ? "fixed left-0 top-0 border-b border-gray-100 bg-white/95 backdrop-blur-md shadow-sm animate-slide-down"
+              ? "fixed left-0 top-0 border-b border-gray-100 bg-white shadow-sm animate-slide-down"
               : "fixed left-0 top-0 bg-transparent"
         }`}
       >
@@ -78,8 +112,8 @@ export default function Header() {
           JourniTrip<span className="text-[#f2c94c]">.</span>
         </Link>
 
-        <div className="flex items-center gap-[42px]">
-          <nav className="hidden items-center gap-5 xl:gap-8 lg:flex h-full">
+        <div className="flex shrink-0 items-center gap-6 xl:gap-[42px]">
+          <nav className="desktop-navigation hidden h-full items-center gap-6 xl:flex">
             {navData.map((item) => (
               <div key={item.title} className="group relative flex items-center">
                 {item.isMega ? (
@@ -171,7 +205,7 @@ export default function Header() {
           </nav>
 
           <div className={`flex items-center gap-[24px] border-l pl-[24px] max-[640px]:gap-[12px] max-[640px]:pl-[12px] transition-colors ${isLight ? "border-gray-200" : "border-gray-200/30"}`}>
-            <div className="flex items-center gap-2.5 leading-none cursor-pointer max-[480px]:hidden">
+            <div className="hidden items-center gap-2.5 leading-none sm:flex">
               <img
                 src="/images/shared/vietnam-flag.svg"
                 className="w-7 h-5 rounded-sm object-cover shadow-sm"
@@ -184,18 +218,22 @@ export default function Header() {
 
             <Link
               href={isLoggedIn ? "/account" : "/login"}
-              className={`flex h-[38px] w-[38px] items-center justify-center rounded-full backdrop-blur-[10px] transition-all ${
+              className={`flex h-11 w-11 items-center justify-center rounded-full transition-colors ${
                 isLoggedIn
                   ? "bg-[#f2c94c] text-black shadow-[0_0_15px_rgba(242,201,76,0.4)]"
                   : isLight ? "bg-gray-100 text-gray-600 hover:bg-[#f2c94c] hover:text-black" : "bg-white/10 text-white hover:bg-[#f2c94c] hover:text-black"
               }`}
-              aria-label="User Account"
+              aria-label="Tài khoản"
             >
               <User size={15} />
             </Link>
 
             <button
-              aria-label="Mở menu di động" className={`lg:hidden p-2 rounded-lg transition-colors ${isLight ? "text-gray-700 hover:bg-gray-100" : "text-white hover:bg-white/10"}`}
+              ref={menuButtonRef}
+              type="button"
+              aria-expanded={isMenuOpen}
+              aria-controls="mobile-navigation"
+              aria-label="Mở menu di động" className={`mobile-menu-trigger flex h-11 w-11 items-center justify-center rounded-lg transition-colors xl:hidden ${isLight ? "text-gray-700 hover:bg-gray-100" : "text-white hover:bg-white/10"}`}
               onClick={() => setIsMenuOpen(true)}
             >
               <Menu size={24} />
@@ -206,34 +244,43 @@ export default function Header() {
 
       {/* Mobile Menu Sidebar */}
       <div
-        className={`fixed inset-0 z-50 lg:hidden transition-all duration-300 ${isMenuOpen ? "visible" : "invisible"}`}
+        inert={!isMenuOpen}
+        className={`mobile-menu-layer fixed inset-0 z-[130] transition-all duration-300 motion-reduce:transition-none xl:hidden ${isMenuOpen ? "visible" : "invisible"}`}
       >
         <div
-          className={`absolute inset-0 bg-black/50 backdrop-blur-sm transition-opacity duration-300 ${isMenuOpen ? "opacity-100" : "opacity-0"}`}
+          className={`absolute inset-0 bg-black/50 transition-opacity duration-300 motion-reduce:transition-none ${isMenuOpen ? "opacity-100" : "opacity-0"}`}
           onClick={() => setIsMenuOpen(false)}
         />
         <div
-          className={`absolute left-0 top-0 bottom-0 w-[300px] bg-white shadow-2xl transition-transform duration-300 transform ${isMenuOpen ? "translate-x-0" : "-translate-x-full"} flex flex-col`}
+          ref={mobileMenuRef}
+          id="mobile-navigation"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Điều hướng"
+          className={`absolute bottom-0 left-0 top-0 flex w-[min(340px,calc(100%-32px))] flex-col bg-white pb-[env(safe-area-inset-bottom)] shadow-2xl transition-transform duration-300 motion-reduce:transition-none ${isMenuOpen ? "translate-x-0" : "-translate-x-full"}`}
         >
           <div className="p-6 border-b border-gray-100 flex items-center justify-between">
             <Link href="/" className="text-xl font-black italic text-blue-600">
-              JournTrip<span className="text-amber-400">.</span>
+              JourniTrip<span className="text-amber-400">.</span>
             </Link>
             <button
+              type="button"
+              aria-label="Đóng menu"
               onClick={() => setIsMenuOpen(false)}
-              className="p-2 text-gray-400 hover:text-gray-900 transition-colors"
+              className="flex h-11 w-11 items-center justify-center text-gray-500 transition-colors hover:text-gray-900"
             >
               <X size={24} />
             </button>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-4 no-scrollbar">
+          <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-y-contain p-4">
             <nav className="space-y-1">
               {navData.map((item) => (
                 <div key={item.title} className="border-b border-gray-50 last:border-0">
                   {item.isMega ? (
                     <div>
                       <button
+                        aria-expanded={expandedItems.includes(item.title)}
                         onClick={() => toggleExpand(item.title)}
                         className="w-full flex items-center justify-between p-4 text-sm font-bold uppercase tracking-wider text-gray-800"
                       >
@@ -245,6 +292,7 @@ export default function Header() {
                       </button>
 
                       <div
+                        inert={!expandedItems.includes(item.title)}
                         className={`overflow-hidden transition-all duration-300 ${expandedItems.includes(item.title) ? "max-h-[2000px] pb-4" : "max-h-0"}`}
                       >
                         <div className="px-4">
@@ -364,14 +412,14 @@ export default function Header() {
                   className="py-3 px-4 bg-gray-100 text-gray-700 text-center rounded-xl font-bold text-xs"
                   onClick={() => setIsMenuOpen(false)}
                 >
-                  Login
+                  Đăng nhập
                 </Link>
                 <Link
                   href="/register"
                   className="py-3 px-4 bg-blue-600 text-white text-center rounded-xl font-bold text-xs"
                   onClick={() => setIsMenuOpen(false)}
                 >
-                  Sign up
+                  Đăng ký
                 </Link>
               </div>
             )}

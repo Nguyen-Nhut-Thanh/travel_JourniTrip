@@ -54,11 +54,8 @@ export const SAMPLE_COSTUMES = [
 ];
 
 export const SAMPLE_SHOWCASE = {
-  slug: 'tan-cuong-ky-canh-mua-dong',
-  eyebrow: 'TÂN CƯƠNG · KỲ CẢNH MÙA ĐÔNG',
-  title: 'Tân Cương',
-  subtitle: 'WINTER WONDERLAND OF XINJIANG',
-  description:
+  title: 'TÂN CƯƠNG · KỲ CẢNH MÙA ĐÔNG',
+  caption:
     'Mùa đông Tân Cương tựa như một xứ sở thần tiên: sương mờ trên hồ Kanas, bóng người lướt trên đường trượt tuyết Altay và khói bếp vương trên những mái nhà gỗ. Nơi đây có vẻ hùng vĩ của núi tuyết Thiên Sơn, hơi ấm của trà sữa bên bếp lửa, không khí lễ hội băng tuyết và sự dịu dàng nơi sâu thẳm mùa đông.',
   image_urls: [
     '/seasonal-showcases/tan-cuong-winter/winter-1.jpg',
@@ -73,9 +70,6 @@ export const SAMPLE_SHOWCASE = {
     '/seasonal-showcases/tan-cuong-winter/winter-10.jpg',
     '/seasonal-showcases/tan-cuong-winter/winter-11.jpg',
   ],
-  link_to: '/tours?country=xinjiang',
-  status: 1,
-  display_order: 1,
 };
 
 export async function getSupplementaryStats() {
@@ -121,10 +115,10 @@ export async function importSeasonalShowcaseService() {
     });
   };
 
-  log('info', `Bắt đầu nạp Showcase mùa: "${SAMPLE_SHOWCASE.eyebrow}"...`);
+  log('info', `Bắt đầu nạp Showcase mùa: "${SAMPLE_SHOWCASE.title}"...`);
 
   const existing = await prisma.seasonal_showcases.findUnique({
-    where: { slug: SAMPLE_SHOWCASE.slug },
+    where: { showcase_id: 1 },
     select: { showcase_id: true },
   });
 
@@ -135,7 +129,7 @@ export async function importSeasonalShowcaseService() {
     });
     log('success', `Đã cập nhật Showcase thành công (ID: ${existing.showcase_id}).`);
   } else {
-    const created = await prisma.seasonal_showcases.create({ data: SAMPLE_SHOWCASE });
+    const created = await prisma.seasonal_showcases.create({ data: { showcase_id: 1, ...SAMPLE_SHOWCASE } });
     log('success', `Đã tạo mới Showcase thành công (ID: ${created.showcase_id}).`);
   }
 

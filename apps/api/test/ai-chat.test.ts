@@ -2,14 +2,91 @@ import "reflect-metadata";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { BadRequestException, ValidationPipe } from "@nestjs/common";
+import { canonicalVietnamProvince, VIETNAM_PROVINCES } from "shared";
 import type { TourIntent } from "shared";
 import { AiChatService } from "../src/modules/ai-chat/ai-chat.service";
 import { AiChatTours } from "../src/modules/ai-chat/ai-chat-tours.service";
 import { directIntent, isIndependentTourSearch, normalizeInterpretedIntent, parseTourCategoryQuestion } from "../src/modules/ai-chat/ai-chat-intent";
 import { AiChatDto, AiChatImageDto } from "../src/modules/ai-chat/ai-chat.dto";
+import { parseTourRegionQuestion, regionLocationIds } from "../src/modules/ai-chat/ai-chat-regions";
+import { parseTourDuration } from "../src/modules/ai-chat/ai-chat-duration";
+
+const regionLocations = [
+  { location_id: 1, parent_id: null, slug: "viet-nam", country_code: "VN" },
+  { location_id: 2, parent_id: 1, slug: "mien-bac", country_code: "VN" },
+  { location_id: 3, parent_id: 1, slug: "mien-trung", country_code: "VN" },
+  { location_id: 4, parent_id: 1, slug: "mien-nam", country_code: "VN" },
+  { location_id: 20, parent_id: 2, slug: "ha-noi", country_code: "VN" },
+  { location_id: 30, parent_id: 3, slug: "da-nang", country_code: "VN" },
+  { location_id: 40, parent_id: 4, slug: "ho-chi-minh", country_code: "VN" },
+  { location_id: 21, parent_id: 20, slug: "quan-tham-quan", country_code: null },
+  { location_id: 22, parent_id: 21, slug: "phuong-tham-quan", country_code: null },
+  { location_id: 23, parent_id: 22, slug: "diem-tham-quan", country_code: null },
+  { location_id: 50, parent_id: null, slug: "nhat-ban", country_code: "JP" },
+];
 
 const intent = (changes: Partial<TourIntent> = {}): TourIntent => ({
   ...directIntent, themes: [], intent: "search", ...changes,
+});
+function durationSchedule(id: number, days: number, nights: number) {
+  const row = schedule(id);
+  row.tours.duration_days = days;
+  row.tours.duration_nights = nights;
+  return row;
+}
+
+test("duration notation understands ranges, day/night abbreviations and explicit limits", () => {
+  for (const message of ["tour 3n2đ", "có tour đi 3n2d ko", "3 ngày 2 đêm"]) {
+    assert.deepEqual(parseTourDuration(message), { duration_days: 3, duration_days_until: null, duration_nights: 2, duration_mode: "around" });
+  }
+  assert.equal(parseTourDuration("5n6d")?.duration_nights, 6);
+  assert.equal(parseTourDuration("đúng 3 ngày")?.duration_mode, "exact");
+  assert.equal(parseTourDuration("tối đa 4 ngày")?.duration_mode, "under");
+  assert.equal(parseTourDuration("đi 3–4 ngày")?.duration_days_until, 4);
+  for (const message of ["khởi hành ngày 10/12/2026", "khởi hành sau 3 ngày", "đi 3 ngày nữa", "tour 5.000.000 đ"]) assert.equal(parseTourDuration(message), null);
+});
+
+test("duration availability returns nearby day/night tours, ranks closest first and excludes distant tours", async () => {
+  const app = engine([durationSchedule(1, 4, 3), durationSchedule(2, 6, 5), durationSchedule(3, 6, 6),
+    durationSchedule(4, 5, 6), durationSchedule(5, 9, 8), durationSchedule(6, 4, 0)]);
+  (app.chat as any).interpret = () => { throw new Error("Simple duration availability needs no model"); };
+  const response = await app.chat.ask({ message: "có tour đi 5n6d ko" });
+  assert.equal(response.tours[0].id, 4);
+  assert.deepEqual(response.tours.map(row => row.id).sort(), [1, 2, 3, 4]);
+  assert.match(response.reply, /thời lượng gần 5 ngày 6 đêm/);
+  assert.match(response.reply, /4 ngày 3 đêm/);
+});
+
+test("a stated duration range stays inside its endpoints; exact and maximum limits remain strict", async () => {
+  const rows = [durationSchedule(1, 2, 1), durationSchedule(2, 3, 2), durationSchedule(3, 4, 3), durationSchedule(4, 5, 4)];
+  const app = engine(rows);
+  let response = await app.chat.ask({ message: "có tour đi 3-4 ngày gì ko" });
+  assert.deepEqual(response.tours.map(row => row.id).sort(), [2, 3]);
+  response = await app.chat.ask({ message: "tour đúng 3 ngày 2 đêm" });
+  assert.deepEqual(response.tours.map(row => row.id), [2]);
+  response = await app.chat.ask({ message: "tour tối đa 3 ngày" });
+  assert.deepEqual(response.tours.map(row => row.id).sort(), [1, 2]);
+});
+
+test("changing day/night duration keeps the destination and budget while replacing the old duration group", async () => {
+  const app = engine([durationSchedule(1, 3, 2), durationSchedule(2, 6, 5)]);
+  const previous = intent({ destination: "Đà Lạt", target_budget: 3_000_000, budget_type: "around",
+    duration_days: 6, duration_nights: 5, duration_days_until: 7, duration_mode: "exact" });
+  const response = await app.chat.ask({ message: "có tour đi 3n2đ ko", context: previous });
+  assert.deepEqual(response.tours.map(row => row.id), [1]);
+  assert.equal(response.context?.destination, "Đà Lạt");
+  assert.equal(response.context?.target_budget, 3_000_000);
+  assert.equal(response.context?.duration_nights, 2);
+  assert.equal(response.context?.duration_days_until, null);
+  const next = normalizeInterpretedIntent("4 ngày thì sao", intent({ context_mode: "refine" }), response.context);
+  assert.equal(next.duration_nights, null);
+  assert.equal(next.duration_days, 4);
+  const budget = normalizeInterpretedIntent("dưới 5tr thì sao", intent({ context_mode: "refine", max_per_person: 5_000_000 }), next);
+  assert.equal(budget.duration_days, 4);
+  const ceiling = normalizeInterpretedIntent("3n2d thì sao", intent({ context_mode: "refine" }),
+    intent({ max_per_person: 4_000_000, budget_type: "under" }));
+  assert.equal(ceiling.max_per_person, 4_000_000);
+  assert.equal(ceiling.budget_type, "under");
 });
 function schedule(id = 1, tourId = id, changes: Record<string, any> = {}) {
   return {
@@ -26,9 +103,10 @@ function schedule(id = 1, tourId = id, changes: Record<string, any> = {}) {
     }, ...changes,
   };
 }
-function engine(rows = [schedule()]) {
+function engine(rows = [schedule()], locations = regionLocations) {
   const queries: any[] = [];
   const prisma = {
+    locations: { findMany: async () => locations },
     tour_schedules: {
       fields: { booked_count: "booked_count" },
       findMany: async (query: any) => {
@@ -39,7 +117,11 @@ function engine(rows = [schedule()]) {
           && (where.tour_schedule_id === undefined || row.tour_schedule_id === where.tour_schedule_id)
           && row.start_date >= where.start_date.gte && (!where.start_date.lt || row.start_date < where.start_date.lt)
           && row.quota > row.booked_count
-          && (!where.tours.duration_days || row.tours.duration_days === where.tours.duration_days)
+          && (!where.departure_location_id || where.departure_location_id.in.includes(row.departure_location.location_id))
+          && (!where.tours.tour_destinations || row.tours.tour_destinations.some((item: any) =>
+            where.tours.tour_destinations.some.location_id.in.includes(item.locations.location_id)))
+          && (!where.tours.duration_days || (typeof where.tours.duration_days === "number" ? row.tours.duration_days === where.tours.duration_days
+            : (where.tours.duration_days.gte == null || row.tours.duration_days >= where.tours.duration_days.gte) && row.tours.duration_days <= where.tours.duration_days.lte))
           && (!where.tours.tour_type || (typeof where.tours.tour_type === "string"
             ? row.tours.tour_type === where.tours.tour_type : where.tours.tour_type.in.includes(row.tours.tour_type))))
           .sort((a, b) => a.start_date.getTime() - b.start_date.getTime() || a.tour_schedule_id - b.tour_schedule_id);
@@ -72,6 +154,149 @@ test("a new outbound search with guest counts never quotes the old domestic sele
   assert.deepEqual(response.tours.map(t => t.id), [2]);
   assert.equal(response.context?.intent, "search");
   assert.equal(app.queries[0].where.tour_id, undefined);
+});
+
+function regionalSchedule(id: number, locationId: number, departureId = 40) {
+  const row: any = schedule(id);
+  row.tours.name = `Hành trình ${id}`;
+  row.tours.tour_destinations = [{ locations: { location_id: locationId, name: "Điểm tham quan", slug: "diem-tham-quan", locations: null } }];
+  row.departure_location = { location_id: departureId, name: "Điểm khởi hành", slug: "diem-khoi-hanh" };
+  return row;
+}
+
+test("region availability uses destination ancestry, never title words or the departure region", async () => {
+  const north = regionalSchedule(1, 23);
+  const central = regionalSchedule(2, 30, 20);
+  const south = regionalSchedule(3, 40, 30);
+  south.tours.name = "Miền Bắc trong tên quảng cáo";
+  const foreign = regionalSchedule(4, 50, 20);
+  foreign.tours.tour_type = "outbound";
+  for (const [message, id, destination_region] of [["có tour miền bắc ko", 1, "north"],
+    ["tour mien trung co k", 2, "central"], ["tour Nam Bộ có không", 3, "south"]] as const) {
+    const app = engine([north, central, south, foreign]);
+    (app.chat as any).interpret = () => { throw new Error("Simple region availability needs no provider"); };
+    const response = await app.chat.ask({ message, context: intent({ destination: "Đà Lạt", target_budget: 1_000_000 }),
+      tourReference: { tourId: 99 }, previousQuestions: ["Tìm tour dưới 1tr"] });
+    assert.deepEqual(response.tours.map(tour => tour.id), [id], message);
+    assert.equal(response.context?.destination_region, destination_region);
+    assert.equal(response.context?.destination, null);
+    assert.equal(response.context?.target_budget, null);
+    assert.ok(app.queries[0].where.tours.tour_destinations.some.location_id.in.length);
+  }
+});
+
+test("destination and departure regions are separate filters and specific departures stay active", async () => {
+  const app = engine([regionalSchedule(1, 30, 20), regionalSchedule(2, 30, 40), regionalSchedule(3, 23, 40)]);
+  const response = await app.chat.ask({ message: "có tour miền Trung khởi hành từ miền Bắc không" });
+  assert.deepEqual(response.tours.map(tour => tour.id), [1]);
+  assert.equal(response.context?.destination_region, "central");
+  assert.equal(response.context?.departure_region, "north");
+  const filtered = await app.tours.find(intent({ destination_region: "central", departure: "Không có nơi này" }));
+  assert.equal(filtered.length, 0);
+});
+
+test("region refinements replace the old destination while keeping budget, dates and party", async () => {
+  const app = engine([regionalSchedule(1, 23), regionalSchedule(2, 30)]);
+  app.interpret({ context_mode: "refine", destination: "Miền Bắc" });
+  const response = await app.chat.ask({ message: "còn miền Bắc thì sao", context: intent({ destination: "Đà Lạt",
+    destination_region: "central", target_budget: 3_000_000, budget_type: "around", adults: 2,
+    departure_from: "2099-12-01", departure_until: "2099-12-31" }) });
+  assert.deepEqual(response.tours.map(tour => tour.id), [1]);
+  assert.equal(response.context?.destination, null);
+  assert.equal(response.context?.destination_region, "north");
+  assert.equal(response.context?.adults, 2);
+  assert.equal(response.context?.target_budget, 3_000_000);
+  assert.equal(response.context?.departure_until, "2099-12-31");
+  const budgetOnly = normalizeInterpretedIntent("dưới 5tr thì sao", intent({ context_mode: "refine", max_per_person: 5_000_000 }), response.context);
+  assert.equal(budgetOnly.destination_region, "north");
+});
+
+test("switching to a city or outbound tours clears conflicting inherited Vietnam region filters", () => {
+  const previous = intent({ destination_region: "north", departure_region: "central", departure: "Huế" });
+  const city = normalizeInterpretedIntent("Đà Lạt thì sao", intent({ context_mode: "refine", destination: "Đà Lạt" }), previous);
+  assert.equal(city.destination_region, null);
+  const outbound = normalizeInterpretedIntent("tour nước ngoài cùng ngân sách đó", intent({ context_mode: "refine", tour_type: "outbound" }), previous);
+  assert.equal(outbound.destination_region, null);
+  assert.equal(outbound.tour_type, "outbound");
+  const departure = normalizeInterpretedIntent("khởi hành từ Hà Nội thì sao", intent({ context_mode: "refine", departure: "Hà Nội" }), previous);
+  assert.equal(departure.departure_region, null);
+});
+
+test("complex region searches keep explicit constraints and do not confuse city names with regions", async () => {
+  for (const message of ["Tour miền Trung dưới 5tr", "Tour miền Bắc 3 ngày", "Tour miền Nam này",
+    "Tour miền Bắc cùng ngân sách đó", "Tour Bắc Giang", "Tour Bắc Ninh", "Miền Trung tháng sau"]) {
+    assert.equal(parseTourRegionQuestion(message), null, message);
+  }
+  const cheap = regionalSchedule(1, 30);
+  const expensive = regionalSchedule(2, 30);
+  expensive.price = 6_000_000;
+  const app = engine([cheap, expensive, regionalSchedule(3, 23)]);
+  app.interpret({ destination: "miền Trung", max_per_person: 4_000_000, budget_type: "under" });
+  const response = await app.chat.ask({ message: "Tour miền Trung dưới 4tr" });
+  assert.deepEqual(response.tours.map(tour => tour.id), [1]);
+  assert.equal(response.context?.destination_region, "central");
+  const foreign = normalizeInterpretedIntent("tour miền bắc Nhật Bản", intent({ destination: "Nhật Bản", tour_type: "outbound" }));
+  assert.equal(foreign.destination_region, null);
+  const foreignFromNorth = normalizeInterpretedIntent("tour Nhật Bản khởi hành từ miền Bắc",
+    intent({ destination: "Nhật Bản", tour_type: "outbound" }));
+  assert.equal(foreignFromNorth.destination_region, null);
+  assert.equal(foreignFromNorth.departure_region, "north");
+  assert.equal(foreignFromNorth.tour_type, "outbound");
+});
+
+test("empty regional results never fall back to unrelated tours or the selected tour", async () => {
+  for (const locations of [regionLocations, []]) {
+    const app = engine([regionalSchedule(1, 40)], locations);
+    const response = await app.chat.ask({ message: "có tour miền Bắc ko", tourReference: { tourId: 1, scheduleId: 1 } });
+    assert.deepEqual(response.tours, []);
+    assert.equal(response.tourReference, undefined);
+    assert.match(response.reply, /miền Bắc/);
+  }
+});
+
+test("region hierarchy traversal stops on cycles and ignores foreign children", () => {
+  const graph = [...regionLocations, { location_id: 60, parent_id: 2, slug: "foreign-bad-parent", country_code: "JP" },
+    { location_id: 2, parent_id: 23, slug: "cycle", country_code: "VN" }];
+  assert.deepEqual(regionLocationIds(graph, "north"), [2, 20, 21, 22, 23]);
+});
+
+test("shared post-merger names cover 34 provinces and retain tourist landmarks", () => {
+  assert.equal(VIETNAM_PROVINCES.length, 34);
+  assert.equal(new Set(VIETNAM_PROVINCES.map(row => row.code)).size, 34);
+  for (const [oldName, current] of [["Bắc Giang", "Bắc Ninh"], ["Quảng Nam", "Đà Nẵng"],
+    ["tỉnh Kiên Giang", "An Giang"], ["Đắk Nông", "Lâm Đồng"], ["Bình Dương", "Hồ Chí Minh"]]) {
+    assert.equal(canonicalVietnamProvince(oldName), current);
+  }
+  for (const landmark of ["Đà Lạt", "Hội An", "Phú Quốc", "Nha Trang"]) assert.equal(canonicalVietnamProvince(landmark), null);
+});
+
+test("old province inputs and catalog ancestors resolve to the current province without title-only matches", async () => {
+  const old = regionalSchedule(1, 31);
+  old.tours.tour_destinations[0].locations = { name: "Hội An", slug: "hoi-an", locations: {
+    name: "Quảng Nam", slug: "quang-nam", locations: null,
+  } };
+  const current = regionalSchedule(2, 30);
+  current.tours.tour_destinations[0].locations.name = "Đà Nẵng";
+  const falseTitle = regionalSchedule(3, 23);
+  falseTitle.tours.name = "Tên tour có Đà Nẵng nhưng chỉ tham quan miền Bắc";
+  const app = engine([old, current, falseTitle]);
+  app.interpret({ destination: "Quảng Nam" });
+  const response = await app.chat.ask({ message: "Tìm tour Quảng Nam" });
+  assert.equal(response.context?.destination, "Đà Nẵng");
+  assert.deepEqual(response.tours.map(row => row.id).sort(), [1, 2]);
+  assert.equal(response.tours.find(row => row.id === 1)?.destination, "Hội An (Đà Nẵng)");
+  assert.match(response.reply, /khám phá Đà Nẵng/);
+});
+
+test("post-merger province ancestry replaces an obsolete region link for old catalog destinations", () => {
+  const graph = [...regionLocations,
+    { location_id: 68, parent_id: 3, slug: "lam-dong", name: "Lâm Đồng", location_type: "province_state", country_code: "VN" },
+    { location_id: 100, parent_id: 4, slug: "binh-thuan", name: "Bình Thuận", location_type: "province_state", country_code: "VN" },
+    { location_id: 101, parent_id: 100, slug: "mui-ne", name: "Mũi Né", location_type: "attraction", country_code: "VN" },
+  ];
+  const central = regionLocationIds(graph, "central");
+  assert.ok(central.includes(100) && central.includes(101));
+  assert.ok(!regionLocationIds(graph, "south").includes(101));
 });
 
 test("refining a budget keeps destination and party, replacing conflicting budget fields", () => {

@@ -1,4 +1,7 @@
 import json
+import io
+from contextlib import redirect_stdout
+import sys
 import unittest
 from unittest.mock import AsyncMock, patch
 
@@ -11,6 +14,7 @@ from app.core.internal import require_service_token
 from app.modules.chatbot.intent_service import interpret_message
 from app.modules.chatbot.prompts import CHATBOT_RULES, INTENT_SYSTEM_PROMPT, RESPONSE_SYSTEM_PROMPT
 from app.modules.chatbot.schemas import InterpretRequest, TourIntent
+from app.scripts.evaluate_chatbot import main as evaluate_chatbot
 
 
 def run_sync(coro):
@@ -26,7 +30,8 @@ def run_sync(coro):
 class TestChatbotIntent(unittest.TestCase):
     def test_contract_bounds_and_real_calendar_dates(self):
         for changes in ({"adults": -1}, {"children": 101}, {"duration_days": 181},
-                        {"departure_from": "2026-02-30"}, {"themes": ["x"] * 6}, {"target_budget": -1}):
+                        {"departure_from": "2026-02-30"}, {"themes": ["x"] * 6}, {"target_budget": -1},
+                        {"destination_region": "Miền Bắc"}, {"departure_region": "unknown"}):
             with self.subTest(changes=changes), self.assertRaises(ValidationError):
                 TourIntent(intent="search", **changes)
         with self.assertRaises(ValidationError):
@@ -53,6 +58,17 @@ class TestChatbotIntent(unittest.TestCase):
         self.assertEqual(context["context"]["destination"], "Đà Lạt")
         self.assertRegex(context["today"], r"^\d{4}-\d{2}-\d{2}$")
         self.assertEqual(model.call_args.kwargs["timeout"], 40.0)
+
+    def test_region_filters_are_distinct_and_survive_interpreter_context(self):
+        previous = TourIntent(intent="search", destination_region="central", departure_region="north")
+        model = AsyncMock(return_value=TourIntent(intent="search", context_mode="refine", destination_region="south"))
+        with patch("app.modules.chatbot.intent_service.invoke_structured", model):
+            result = run_sync(interpret_message(InterpretRequest(message="còn miền Nam thì sao", context=previous)))
+        self.assertEqual(result.destination_region, "south")
+        context = json.loads(model.call_args.args[2])["context"]
+        self.assertEqual(context["destination_region"], "central")
+        self.assertEqual(context["departure_region"], "north")
+        self.assertIsNone(TourIntent(intent="search").destination_region)
 
     def test_structured_response_accepts_fenced_json_and_validates_values(self):
         completion = AsyncMock(return_value='```json\n{"intent":"search","adults":2}\n```')
@@ -84,6 +100,16 @@ class TestChatbotIntent(unittest.TestCase):
             with self.subTest(authorization=authorization), self.assertRaises(HTTPException) as caught:
                 require_service_token(authorization)
             self.assertEqual(caught.exception.status_code, 401)
+
+    def test_prompt_evaluation_does_not_call_provider_without_live_flag(self):
+        provider = AsyncMock()
+        output = io.StringIO()
+        with patch.object(sys, "argv", ["evaluate_chatbot", "--limit", "16"]), \
+                patch("app.scripts.evaluate_chatbot.invoke_structured", provider), redirect_stdout(output):
+            result = evaluate_chatbot()
+        self.assertEqual(result, 0)
+        self.assertEqual(json.loads(output.getvalue()), {"validated_cases": 16, "provider_called": False})
+        provider.assert_not_awaited()
 
 
 if __name__ == "__main__":

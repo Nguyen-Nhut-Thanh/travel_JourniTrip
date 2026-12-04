@@ -15,12 +15,17 @@ class TourIntent(BaseModel):
     policy_key: Literal["included", "excluded", "children", "payment", "register", "cancel", "weekday", "holiday", "force", "contact"] | None = None
     destination: Brief | None = None
     departure: Brief | None = None
+    destination_region: Literal["north", "central", "south"] | None = None
+    departure_region: Literal["north", "central", "south"] | None = None
     tour_name: Brief | None = None
     tour_type: Literal["domestic", "outbound", "international"] | None = None
     themes: list[Brief] = Field(default_factory=list, max_length=5)
     departure_from: date | None = None
     departure_until: date | None = None
     duration_days: int | None = Field(default=None, gt=0, le=180)
+    duration_days_until: int | None = Field(default=None, gt=0, le=180)
+    duration_nights: int | None = Field(default=None, ge=0, le=180)
+    duration_mode: Literal["around", "exact", "under"] | None = None
     max_per_person: Money | None = None
     max_total: Money | None = None
     target_budget: Money | None = None

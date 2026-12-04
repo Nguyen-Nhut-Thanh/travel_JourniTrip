@@ -1,231 +1,173 @@
-import { Injectable, Logger, NotFoundException } from "@nestjs/common";
-import type { TourCompareItemSummary, TourCompareMatrixRow, TourCompareResult, TourCompareVerdict } from "shared";
+import { BadRequestException, Injectable, Logger, NotFoundException } from "@nestjs/common";
+import { createHash } from "node:crypto";
+import { tourCompareAnalysisSchema } from "shared";
+import type { TourCompareAnalysis, TourCompareItemSummary, TourCompareResult } from "shared";
 import { PrismaService } from "../../infrastructure/database/prisma.service";
+import { calculateBookingTourPrice } from "../bookings/helpers/booking-tour-price";
+import { buildCatalogAnalysis, buildComparisonMatrix, compareText, type CompareTourData } from "./tour-compare.helpers";
 
-type CompareCacheItem = {
-  result: TourCompareResult;
-  expiresAt: number;
-};
+const CACHE_LIMIT = 100;
+const HOUR = 3_600_000;
 
 @Injectable()
 export class TourCompareService {
   private readonly logger = new Logger(TourCompareService.name);
-  private readonly memoryCache = new Map<string, CompareCacheItem>();
+  private readonly analysisCache = new Map<string, { analysis: TourCompareAnalysis | null; expiresAt: number }>();
+  private readonly inFlight = new Map<string, Promise<TourCompareAnalysis | null>>();
 
   constructor(private readonly prisma: PrismaService) {}
 
-  async compare(rawTourIds: number[]): Promise<TourCompareResult> {
-    const uniqueIds = Array.from(new Set(rawTourIds)).filter((id) => Number.isInteger(id) && id > 0);
-    if (uniqueIds.length < 2) {
-      throw new NotFoundException("Cần chọn ít nhất 2 tour hợp lệ để so sánh.");
+  async compare(rawTourIds: number[], includeAnalysis = true): Promise<TourCompareResult> {
+    const ids = [...new Set(rawTourIds)];
+    if (ids.length < 2 || ids.length > 4 || ids.some(id => !Number.isInteger(id) || id < 1 || id > 2_147_483_647)) {
+      throw new BadRequestException("Chọn từ 2 đến 4 tour hợp lệ để so sánh.");
     }
-
-    const sortedIds = [...uniqueIds].sort((a, b) => a - b);
-    const cacheKey = `compare:${sortedIds.join("_")}`;
-
-    const cached = this.memoryCache.get(cacheKey);
-    if (cached && cached.expiresAt > Date.now()) {
-      return cached.result;
-    }
-
-    const tours = await this.prisma.tours.findMany({
-      where: {
-        tour_id: { in: sortedIds },
-        status: 1,
-      },
-      include: {
+    const now = new Date();
+    // Facts are always read afresh. Only the optional AI interpretation is cached.
+    const records = await this.prisma.tours.findMany({
+      where: { tour_id: { in: ids }, status: 1 },
+      select: {
+        tour_id: true, name: true, code: true, summary: true, description: true, base_price: true,
+        duration_days: true, duration_nights: true, cut_off_hours: true, cuisine_info: true,
+        best_for: true, transport_info: true,
         departure_locations: { select: { name: true } },
-        transports: { select: { name: true, transport_type: true } },
-        tour_destinations: {
-          include: { locations: { select: { name: true } } },
-          orderBy: { visit_order: "asc" },
-        },
-        tour_images: {
-          orderBy: [{ is_cover: "desc" }, { sort_order: "asc" }],
-          take: 1,
-          select: { image_url: true },
-        },
+        transports: { select: { name: true } },
+        tour_destinations: { orderBy: { visit_order: "asc" }, select: { locations: { select: { name: true } } } },
+        tour_images: { orderBy: [{ is_cover: "desc" }, { sort_order: "asc" }], take: 1, select: { image_url: true } },
+        tour_amenities: { orderBy: { sort_order: "asc" }, select: { kind: true, title: true, content: true } },
+        tour_policies: { orderBy: { policy_id: "asc" }, select: { policy_type: true, content: true } },
         tour_schedules: {
-          where: {
-            status: 1,
-            start_date: { gte: new Date() },
-          },
-          orderBy: { start_date: "asc" },
-          take: 1,
+          where: { status: 1, start_date: { gte: now }, quota: { gt: this.prisma.tour_schedules.fields.booked_count } },
+          orderBy: [{ start_date: "asc" }, { tour_schedule_id: "asc" }],
           select: {
-            price: true,
-            start_date: true,
-            tour_schedule_prices: true,
+            tour_schedule_id: true, start_date: true, price: true, quota: true, booked_count: true, cover_image_url: true,
+            departure_location: { select: { name: true } },
+            tour_schedule_prices: { where: { currency: "VND" }, select: { passenger_type: true, price: true } },
+            flash_deals: { where: { status: 1, start_date: { lte: now }, end_date: { gte: now } } },
+            schedule_promotions: true,
           },
-        },
-        tour_policies: {
-          select: { policy_type: true, content: true },
         },
       },
     });
-
-    if (tours.length < 2) {
-      throw new NotFoundException("Không tìm thấy đủ thông tin các tour còn mở bán để so sánh.");
+    if (records.length !== ids.length) throw new NotFoundException("Một số tour không còn hiển thị. Bạn vui lòng chọn lại tour để so sánh.");
+    const byId = new Map(records.map(tour => [tour.tour_id, tour]));
+    const tours = ids.map(id => byId.get(id)!);
+    const selected = new Map(tours.map(tour => [tour.tour_id, tour.tour_schedules.find(schedule =>
+      schedule.start_date.getTime() - now.getTime() >= tour.cut_off_hours * HOUR && schedule.quota > schedule.booked_count)]));
+    const scheduleIds = [...selected.values()].flatMap(schedule => schedule ? [schedule.tour_schedule_id] : []);
+    // Read the detailed itinerary and services only for the chosen departure of each tour.
+    const details = scheduleIds.length ? await this.prisma.tour_schedules.findMany({
+      where: { tour_schedule_id: { in: scheduleIds } },
+      select: {
+        tour_schedule_id: true, use_tour_amenities: true,
+        tour_schedule_amenities: { where: { is_visible: true }, orderBy: { sort_order: "asc" }, select: { kind: true, title: true, content: true } },
+        tour_schedule_hotels: { orderBy: [{ day_from: "asc" }, { schedule_hotel_id: "asc" }], take: 6,
+          select: { hotels: { select: { name: true, star_rating: true } } } },
+        tour_schedule_transports: { where: { transport_role: "main" }, orderBy: [{ day_from: "asc" }, { schedule_transport_id: "asc" }],
+          select: { transports: { select: { name: true } } } },
+        tour_itineraries: { orderBy: { day_number: "asc" }, take: 20,
+          select: { day_number: true, title: true, content: true, meals: true,
+            activities: { orderBy: { sort_order: "asc" }, take: 6, select: { title: true } } } },
+      },
+    }) : [];
+    const detailById = new Map(details.map(detail => [detail.tour_schedule_id, detail]));
+    const summaries: TourCompareItemSummary[] = [];
+    const facts: CompareTourData[] = [];
+    for (const tour of tours) {
+      const candidate = selected.get(tour.tour_id);
+      const detail = candidate ? detailById.get(candidate.tour_schedule_id) : undefined;
+      const schedule = detail ? candidate : undefined;
+      const price = schedule ? calculateBookingTourPrice(schedule, { adults: 1, children: 0, infants: 0 }, now) : undefined;
+      const referencePrice = Number(tour.base_price);
+      const effectivePrice = price?.adultPrice ?? (referencePrice > 0 ? referencePrice : null);
+      const priceBasis = schedule ? "schedule" : effectivePrice != null ? "reference" : "unpublished";
+      const amenities = detail?.use_tour_amenities === false ? detail.tour_schedule_amenities : tour.tour_amenities;
+      const amenity = (kind: string) => {
+        const entry = amenities.find(item => item.kind === kind);
+        return compareText(entry?.content, 800);
+      };
+      const hotelNames = [...new Set((detail?.tour_schedule_hotels ?? []).map(item =>
+        `${compareText(item.hotels.name, 150)}${item.hotels.star_rating > 0 ? ` (${item.hotels.star_rating} sao)` : ""}`))];
+      const transportNames = [...new Set((detail?.tour_schedule_transports ?? []).map(item => compareText(item.transports.name, 150)))];
+      const itinerary = detail?.tour_itineraries ?? [];
+      const policy = (kind: string) => tour.tour_policies.filter(item => item.policy_type === kind)
+        .flatMap(item => compareText(item.content, 3000).split("\n")).filter(Boolean).slice(0, 12);
+      const departure = compareText(schedule?.departure_location.name || tour.departure_locations?.name, 120);
+      const duration = `${tour.duration_days} ngày ${tour.duration_nights} đêm`;
+      const departureDate = schedule?.start_date.toISOString() ?? null;
+      summaries.push({
+        tour_id: tour.tour_id, code: tour.code, name: tour.name,
+        image_url: schedule?.cover_image_url || tour.tour_images[0]?.image_url || "/images/shared/default-tour-beach.jpg",
+        price: effectivePrice, price_basis: priceBasis,
+        original_price: price && price.baseAdultPrice > price.adultPrice ? price.baseAdultPrice : undefined,
+        duration, duration_days: tour.duration_days, duration_nights: tour.duration_nights,
+        departure_name: departure, departure_date: departureDate,
+        schedule_id: schedule?.tour_schedule_id ?? null,
+        remaining_seats: schedule ? Math.max(0, schedule.quota - schedule.booked_count) : null,
+        bookable: Boolean(schedule), link: `/tours/${tour.tour_id}`,
+        booking_link: schedule ? `/booking?tourId=${tour.tour_id}&scheduleId=${schedule.tour_schedule_id}` : null,
+      });
+      facts.push({
+        tour_id: tour.tour_id, name: tour.name, code: tour.code, price: effectivePrice, price_basis: priceBasis,
+        duration, duration_days: tour.duration_days, departure, departure_date: departureDate, bookable: Boolean(schedule),
+        summary: compareText(tour.summary || tour.description, 700), best_for: compareText(tour.best_for, 300),
+        destinations: tour.tour_destinations.map(item => compareText(item.locations.name, 120)),
+        transport: transportNames.join(" · ") || amenity("transport") || compareText(tour.transports?.name || tour.transport_info, 500),
+        hotel: hotelNames.join("\n") || amenity("hotel"),
+        cuisine: amenity("cuisine") || (detail?.use_tour_amenities !== false ? compareText(tour.cuisine_info, 800) : "")
+          || itinerary.filter(day => day.meals).map(day => `Ngày ${day.day_number}: ${compareText(day.meals, 100)}`).join("\n"),
+        itinerary_summary: itinerary.map(day => `Ngày ${day.day_number}: ${compareText(day.title, 100)}${day.activities.length
+          ? ` — ${day.activities.map(activity => compareText(activity.title, 70)).join(", ")}` : day.content ? ` — ${compareText(day.content, 180)}` : ""}`),
+        included: policy("included"), excluded: policy("excluded"),
+      });
     }
-
-    const tourSummaries: TourCompareItemSummary[] = tours.map((t) => {
-      const nextSched = t.tour_schedules[0];
-      const price = Number(nextSched?.price ?? t.base_price ?? 0);
-      return {
-        tour_id: t.tour_id,
-        code: t.code,
-        name: t.name,
-        image_url: t.tour_images[0]?.image_url || "/images/shared/default-tour-beach.jpg",
-        price,
-        original_price: Number(t.base_price) > price ? Number(t.base_price) : undefined,
-        duration: `${t.duration_days} ngày ${t.duration_nights} đêm`,
-        departure_name: t.departure_locations?.name || "Khởi hành linh hoạt",
-        link: `/tours/${t.tour_id}`,
-      };
-    });
-
-    // Prepare payload for AI
-    const aiPayload = tours.map((t) => {
-      const price = Number(t.tour_schedules[0]?.price ?? t.base_price ?? 0);
-      const included = t.tour_policies
-        .filter((p) => p.policy_type === "included")
-        .map((p) => p.content);
-      const excluded = t.tour_policies
-        .filter((p) => p.policy_type === "excluded")
-        .map((p) => p.content);
-      return {
-        tour_id: t.tour_id,
-        name: t.name,
-        code: t.code,
-        price,
-        duration: `${t.duration_days} ngày ${t.duration_nights} đêm`,
-        departure: t.departure_locations?.name || "Việt Nam",
-        summary: t.summary || "",
-        description: t.description || "",
-        transport: t.transports?.name || "",
-        hotel: t.cuisine_info || "Khách sạn tiêu chuẩn",
-        included,
-        excluded,
-      };
-    });
-
-    const aiResult = await this.callAiCompare(aiPayload);
-
-    const finalResult: TourCompareResult = {
-      verdict: aiResult.verdict,
-      criteria_matrix: aiResult.criteria_matrix,
-      key_tradeoff: aiResult.key_tradeoff,
-      tours: tourSummaries,
+    const baseline = buildCatalogAnalysis(facts);
+    const analysis = includeAnalysis ? await this.getAnalysis(facts) : null;
+    const orderedAnalysis = analysis ? { ...analysis, verdict: { ...analysis.verdict, best_for: ids.map(id => {
+      const entry = analysis.verdict.best_for.find(item => item.tour_id === id)!;
+      return { ...entry, tour_name: byId.get(id)!.name };
+    }) } } : baseline;
+    return {
+      ...orderedAnalysis, criteria_matrix: buildComparisonMatrix(facts), tours: summaries,
+      analysis_source: analysis ? "ai" : "catalog", compared_at: now.toISOString(),
     };
-
-    // Cache in memory for 24 hours
-    this.memoryCache.set(cacheKey, {
-      result: finalResult,
-      expiresAt: Date.now() + 24 * 60 * 60 * 1000,
-    });
-
-    return finalResult;
   }
 
-  private async callAiCompare(aiPayload: any[]): Promise<{
-    verdict: TourCompareVerdict;
-    criteria_matrix: TourCompareMatrixRow[];
-    key_tradeoff: string;
-  }> {
+  private async getAnalysis(facts: CompareTourData[]): Promise<TourCompareAnalysis | null> {
+    const input = [...facts].sort((a, b) => a.tour_id - b.tour_id);
+    const key = createHash("sha256").update(JSON.stringify(input)).digest("hex");
+    const cached = this.analysisCache.get(key);
+    if (cached && cached.expiresAt > Date.now()) return cached.analysis;
+    const pending = this.inFlight.get(key);
+    if (pending) return pending;
+    const task = this.callAiCompare(input).then(analysis => {
+      if (this.analysisCache.size >= CACHE_LIMIT) this.analysisCache.delete(this.analysisCache.keys().next().value!);
+      this.analysisCache.set(key, { analysis, expiresAt: Date.now() + (analysis ? 300_000 : 15_000) });
+      return analysis;
+    }).finally(() => this.inFlight.delete(key));
+    this.inFlight.set(key, task);
+    return task;
+  }
+
+  private async callAiCompare(tours: CompareTourData[]): Promise<TourCompareAnalysis | null> {
     const origin = process.env.AI_SERVICE_URL?.trim().replace(/\/+$/, "");
     const token = process.env.AI_SERVICE_TOKEN?.trim();
-
-    if (origin && token) {
-      try {
-        const response = await fetch(`${origin}/internal/compare-tours`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({ tours: aiPayload }),
-          signal: AbortSignal.timeout(15_000),
-        });
-
-        if (response.ok) {
-          const data = await response.json();
-          if (data?.verdict && Array.isArray(data?.criteria_matrix)) {
-            // Map keys in matrix values to numeric tour_id
-            const matrix: TourCompareMatrixRow[] = data.criteria_matrix.map((row: any) => {
-              const mappedValues: Record<number, string> = {};
-              if (row.values && typeof row.values === "object") {
-                for (const [key, val] of Object.entries(row.values)) {
-                  mappedValues[Number(key)] = String(val);
-                }
-              }
-              return {
-                criterion: row.criterion,
-                values: mappedValues,
-              };
-            });
-
-            return {
-              verdict: data.verdict,
-              criteria_matrix: matrix,
-              key_tradeoff: data.key_tradeoff || "",
-            };
-          }
-        }
-      } catch (err) {
-        this.logger.warn(`AI compare API call failed: ${err instanceof Error ? err.message : err}, using fallback`);
-      }
+    if (!origin || !token) return null;
+    try {
+      const response = await fetch(`${origin}/internal/compare-tours`, {
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ tours, comparison_summary: buildCatalogAnalysis(tours).verdict.summary }), signal: AbortSignal.timeout(15_000),
+      });
+      if (!response.ok) return null;
+      const parsed = tourCompareAnalysisSchema.safeParse(await response.json());
+      if (!parsed.success) return null;
+      const expected = new Set(tours.map(tour => tour.tour_id));
+      const received = parsed.data.verdict.best_for.map(item => item.tour_id);
+      if (received.length !== expected.size || new Set(received).size !== expected.size || received.some(id => !expected.has(id))) return null;
+      return parsed.data;
+    } catch (error) {
+      this.logger.warn(`Tour comparison analysis unavailable (${error instanceof Error ? error.name : "unknown"})`);
+      return null;
     }
-
-    return this.buildFallbackCompare(aiPayload);
-  }
-
-  private buildFallbackCompare(tours: any[]) {
-    const sorted = [...tours].sort((a, b) => a.price - b.price);
-    const cheapest = sorted[0];
-    const priciest = sorted[sorted.length - 1];
-
-    const names = tours.map((t) => `"${t.name}" (${t.duration})`).join(" và ");
-    const summary = `So sánh giữa ${names}. Mỗi tour có điểm đặc sắc riêng về lịch trình, điểm đến và ngân sách dự kiến.`;
-
-    const best_for = tours.map((t) => {
-      let recommendation = `Lựa chọn cân bằng hài hòa giữa chi phí (${new Intl.NumberFormat("vi-VN").format(t.price)} đ) và thời gian trải nghiệm ${t.duration}.`;
-      if (t.tour_id === cheapest.tour_id && cheapest.price < priciest.price) {
-        recommendation = `Phù hợp với nhóm bạn trẻ hoặc gia đình muốn tối ưu ngân sách (${new Intl.NumberFormat("vi-VN").format(t.price)} đ), lịch trình vừa vặn và dịch vụ đầy đủ.`;
-      } else if (t.tour_id === priciest.tour_id && cheapest.price < priciest.price) {
-        recommendation = `Phù hợp cho khách ưu tiên nghỉ dưỡng thong thả, dịch vụ tiện nghi hơn và nhiều hoạt động trải nghiệm đặc sắc.`;
-      }
-      return {
-        tour_id: t.tour_id,
-        tour_name: t.name,
-        recommendation,
-      };
-    });
-
-    const criteria_matrix: TourCompareMatrixRow[] = [
-      {
-        criterion: "Thời lượng & Khởi hành",
-        values: Object.fromEntries(tours.map((t) => [t.tour_id, `${t.duration} • Từ ${t.departure}`])),
-      },
-      {
-        criterion: "Phương tiện di chuyển",
-        values: Object.fromEntries(tours.map((t) => [t.tour_id, t.transport || "Xe du lịch đời mới"])),
-      },
-      {
-        criterion: "Tiêu chuẩn lưu trú & Ăn uống",
-        values: Object.fromEntries(tours.map((t) => [t.tour_id, t.hotel || "Khách sạn tiêu chuẩn"])),
-      },
-      {
-        criterion: "Mức giá dự kiến",
-        values: Object.fromEntries(tours.map((t) => [t.tour_id, `Từ ${new Intl.NumberFormat("vi-VN").format(t.price)} đ / khách`])),
-      },
-    ];
-
-    const key_tradeoff = `Nếu bạn ưu tiên mức giá tiết kiệm, '${cheapest.name}' là phương án tối ưu. Nếu bạn muốn chuyến đi thảnh thơi với nhiều dịch vụ chất lượng, '${priciest.name}' là lựa chọn xứng đáng.`;
-
-    return {
-      verdict: { summary, best_for },
-      criteria_matrix,
-      key_tradeoff,
-    };
   }
 }

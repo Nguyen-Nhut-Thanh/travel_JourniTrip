@@ -35,7 +35,7 @@ test("each content category sends the unchanged file to its own endpoint", async
     assert.equal(requests.at(-1)?.endsWith(CONTENT_IMAGE_ENDPOINTS[resource]), true);
     assert.equal(requests.at(-1)?.includes("upload-avatar"), false);
   }
-  assert.equal(requests.length, 6);
+  assert.equal(requests.length, Object.keys(CONTENT_IMAGE_ENDPOINTS).length);
 });
 
 test("invalid image types and files over 5 MB never reach the upload endpoint", async t => {

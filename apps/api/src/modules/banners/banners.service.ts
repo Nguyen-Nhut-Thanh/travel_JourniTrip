@@ -1,4 +1,5 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import { seasonalShowcasePayloadSchema } from "shared";
 import * as fs from "fs";
 import * as path from "path";
 import type {
@@ -6,6 +7,7 @@ import type {
   SeasonalThemeConfig,
   SeasonMode,
   SeasonType,
+  SeasonalShowcase,
 } from "shared";
 import { uploadToFolder } from "../../common/decorators/use-folder-upload";
 import { PrismaService } from "../../infrastructure/database/prisma.service";
@@ -19,6 +21,28 @@ export class BannersService {
 
   async uploadBanner(file: Express.Multer.File) {
     return uploadToFolder(this.cloudinaryService, file, "JourniTrip/banners");
+  }
+
+  async uploadSeasonalShowcase(file: Express.Multer.File) {
+    return uploadToFolder(this.cloudinaryService, file, "JourniTrip/seasonal_showcases");
+  }
+
+  async getSeasonalShowcase(): Promise<SeasonalShowcase | null> {
+    // One current homepage theme. Upserting the fixed key also makes first saves atomic.
+    const record = await this.prisma.seasonal_showcases.findUnique({ where: { showcase_id: 1 } });
+    if (!record) return null;
+    return { ...record, image_urls: Array.isArray(record.image_urls) ? record.image_urls.filter((url): url is string => typeof url === "string") : [] };
+  }
+
+  async saveSeasonalShowcase(payload: unknown): Promise<SeasonalShowcase> {
+    const parsed = seasonalShowcasePayloadSchema.safeParse(payload);
+    if (!parsed.success) throw new BadRequestException(parsed.error.issues[0]?.message || "Nội dung chủ đề không hợp lệ.");
+    const record = await this.prisma.seasonal_showcases.upsert({
+      where: { showcase_id: 1 },
+      create: { showcase_id: 1, ...parsed.data },
+      update: parsed.data,
+    });
+    return { ...record, image_urls: parsed.data.image_urls };
   }
   
   private resolveActiveSeason(mode: SeasonMode): SeasonType {

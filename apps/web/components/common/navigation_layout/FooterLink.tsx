@@ -4,7 +4,7 @@ import Link from "next/link";
 import { NavigationPending } from "@/components/common/navigation_layout/NavigationPending";
 
 const linkClass =
-  "group relative w-fit text-[14px] font-medium text-slate-500 transition-colors duration-300 hover:text-blue-600";
+  "group relative inline-flex min-h-11 w-fit items-center text-sm font-medium text-slate-500 transition-colors duration-300 hover:text-blue-600 xl:min-h-0";
 
 /** Hiển thị liên kết trong chân trang với hiệu ứng khi rê chuột. */
 export function FooterLink({

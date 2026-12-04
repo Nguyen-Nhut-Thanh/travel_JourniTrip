@@ -8,6 +8,7 @@ export const CONTENT_IMAGE_ENDPOINTS = {
   schedule: "/admin/tours/upload-schedule-image",
   post: "/admin/posts/upload-image",
   banner: "/banners/admin/upload",
+  seasonalShowcase: "/banners/admin/seasonal-showcase/upload",
 } as const;
 
 export type ContentImageResource = keyof typeof CONTENT_IMAGE_ENDPOINTS;

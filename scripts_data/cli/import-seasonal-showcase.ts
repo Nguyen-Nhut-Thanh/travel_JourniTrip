@@ -18,8 +18,7 @@ async function main() {
   }
 
   console.log('--------------------------------------------------------');
-  console.log(`  • Tiêu đề:  ${result.showcase.eyebrow}`);
-  console.log(`  • Slug:     ${result.showcase.slug}`);
+  console.log(`  • Tiêu đề:  ${result.showcase.title}`);
   console.log(`  • Hình ảnh: ${result.showcase.image_urls.length} ảnh`);
   console.log(`  • Tổng số showcase trong DB: ${result.stats.showcaseCount}`);
   console.log('========================================================\n');

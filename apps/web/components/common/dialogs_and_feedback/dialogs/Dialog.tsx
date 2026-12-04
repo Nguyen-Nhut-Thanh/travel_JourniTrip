@@ -13,12 +13,14 @@ export function Dialog({
   labelledBy,
   describedBy,
   overlayClassName = "bg-slate-900/40",
+  blurBackdrop = true,
 }: {
   children: ReactNode;
   onClose: () => void;
   labelledBy: string;
   describedBy?: string;
   overlayClassName?: string;
+  blurBackdrop?: boolean;
 }) {
   const [mounted, setMounted] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -103,7 +105,7 @@ export function Dialog({
         if (event.target === event.currentTarget) onClose();
       }}
       style={{ zIndex: 9999 }}
-      className={`fixed inset-0 z-[9999] overflow-y-auto p-3 sm:p-4 md:p-6 backdrop-blur-sm ${overlayClassName}`}
+      className={`fixed inset-0 z-[9999] overflow-y-auto p-3 sm:p-4 md:p-6 ${blurBackdrop ? "backdrop-blur-sm" : ""} ${overlayClassName}`}
     >
       <div
         className="flex min-h-full w-full items-center justify-center py-2 sm:py-4"

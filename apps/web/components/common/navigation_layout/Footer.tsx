@@ -79,9 +79,9 @@ export default function Footer() {
 
       {/* Main footer */}
       <div className="relative z-10 mx-auto max-w-[1500px] px-5 pb-10 pt-14 sm:px-8 lg:px-10 xl:px-12 xl:pb-12 xl:pt-16">
-        <div className="grid grid-cols-1 gap-12 md:grid-cols-2 xl:grid-cols-[1.25fr_.9fr_.9fr_.9fr_2.1fr] xl:gap-10">
+        <div className="grid min-w-0 grid-cols-2 gap-x-5 gap-y-8 md:gap-10 xl:grid-cols-[1.25fr_.9fr_.9fr_.9fr_2.1fr]">
           {/* BRAND */}
-          <div className="relative">
+          <div className="relative col-span-2 min-w-0 md:col-span-1">
             <Link href="/" className="inline-block">
               <div className="relative">
                 {/* Logo icon */}
@@ -162,7 +162,7 @@ export default function Footer() {
               </h3>
             </div>
 
-            <ul className="space-y-4">
+            <ul className="space-y-1 xl:space-y-4">
               {exploreLinks.map((item) => (
                 <li key={item.label}>
                   <FooterLink href={item.href}>{item.label}</FooterLink>
@@ -183,7 +183,7 @@ export default function Footer() {
               </h3>
             </div>
 
-            <ul className="space-y-4">
+            <ul className="space-y-1 xl:space-y-4">
               {supportLinks.map((item) => (
                 <li key={item.label}>
                   <FooterLink href={item.href}>{item.label}</FooterLink>
@@ -204,7 +204,7 @@ export default function Footer() {
               </h3>
             </div>
 
-            <ul className="space-y-4">
+            <ul className="space-y-1 xl:space-y-4">
               {aboutLinks.map((item) => (
                 <li key={item.label}>
                   <FooterLink href={item.href}>{item.label}</FooterLink>
@@ -214,7 +214,7 @@ export default function Footer() {
           </div>
 
           {/* NEWSLETTER */}
-          <div className="xl:border-l xl:border-blue-200 xl:pl-10">
+          <div className="col-span-2 min-w-0 xl:col-span-1 xl:border-l xl:border-blue-200 xl:pl-10">
             <div className="mb-5 flex items-center gap-3">
               <div className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-50 text-blue-600">
                 <Send className="h-5 w-5 -rotate-12 text-blue-600" />
@@ -235,19 +235,20 @@ export default function Footer() {
               onSubmit={(e) => e.preventDefault()}
               className="mt-6 flex h-[58px] overflow-hidden rounded-full border border-blue-200 bg-white shadow-[0_8px_30px_rgba(36,110,220,0.07)] transition focus-within:border-blue-400 focus-within:ring-4 focus-within:ring-blue-50"
             >
-              <div className="flex flex-1 items-center gap-3 pl-5">
+              <div className="flex min-w-0 flex-1 items-center gap-2 pl-3 sm:gap-3 sm:pl-5">
                 <Mail className="h-5 w-5 shrink-0 text-blue-600" />
 
                 <input
                   type="email"
                   placeholder="Nhập email của bạn"
-                  className="h-full min-w-0 flex-1 bg-transparent pr-3 text-sm text-slate-700 outline-none placeholder:text-slate-400"
+                  aria-label="Email nhận tin"
+                  className="h-full min-w-0 flex-1 bg-transparent pr-2 text-base text-slate-700 outline-none placeholder:text-slate-400"
                 />
               </div>
 
               <button
                 type="submit"
-                className="my-[3px] mr-[3px] min-w-[130px] rounded-full bg-gradient-to-r from-blue-600 to-blue-500 px-7 text-sm font-bold text-white shadow-md transition hover:from-blue-700 hover:to-blue-600 active:scale-[.98]"
+                className="my-[3px] mr-[3px] shrink-0 rounded-full bg-gradient-to-r from-blue-600 to-blue-500 px-4 text-sm font-bold text-white shadow-md transition hover:from-blue-700 hover:to-blue-600 active:scale-[.98] sm:min-w-[130px] sm:px-7"
               >
                 Đăng ký
               </button>

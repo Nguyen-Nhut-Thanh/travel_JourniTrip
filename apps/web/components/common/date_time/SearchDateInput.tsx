@@ -31,8 +31,10 @@ export default function SearchDateInput({
         onClick={onToggle}
         className="mt-3 flex w-full items-center justify-between gap-3 border-0 bg-transparent px-0 py-0 text-left text-[16px] text-[#1f1f1f] outline-none focus:ring-0 md:text-[17px]"
         aria-expanded={isOpen}
+        aria-label={`Ngày đi: ${formatSearchDate(selectedDate)}`}
       >
-        <span className="truncate">{formatSearchDate(selectedDate)}</span>
+        <span className="truncate xl:hidden">{selectedDate.toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" })}</span>
+        <span className="hidden truncate xl:inline">{formatSearchDate(selectedDate)}</span>
         <ChevronDown
           className={`h-5 w-5 shrink-0 transition-transform ${
             isOpen ? "rotate-180" : ""

@@ -82,6 +82,16 @@ Chatbot AI dùng `AiChatModule` tại `modules/ai-chat/`, độc lập với cha
 
 Đặt `AI_SERVICE_URL`, `AI_SERVICE_TOKEN` trong `.env` gốc. Chạy `npm run test:chatbot` từ gốc; chi tiết prompt, route tương thích và timeout nằm tại `apps/ai/README.md`.
 
+`destination_region` và `departure_region` tách miền tham quan/miền xuất phát. Bộ lọc mở rộng cây `locations` theo các nút miền rồi áp dụng trên ID điểm đến, không dựa vào tên tour. Danh mục tỉnh/thành sau sáp nhập và alias tên cũ dùng chung với Python/importer tại `packages/shared/src/locations/`. Tỉnh cũ được chuẩn hóa sang tên hiện hành; địa danh du lịch vẫn giữ riêng. Dữ liệu tour không bị đổi tên hàng loạt.
+
+## So sánh tour
+
+`POST /ai/compare-tours` nhận `tourIds` (2–4 tour) và `includeAnalysis` (mặc định `true`). Web lấy bảng với `includeAnalysis: false` trước, sau đó bổ sung nhận xét AI. Bảng luôn được tạo từ dữ liệu catalog, độc lập với nội dung mô hình trả về.
+
+Mỗi tour dùng lịch sớm nhất còn chỗ, còn hạn nhận khách và giá người lớn tính bằng nghiệp vụ booking hiện hành. Kết quả ghi rõ lịch khởi hành, giá tham khảo khi chưa có lịch và dữ liệu chưa công bố. Lưu trú đọc từ khách sạn của lịch, tách riêng khỏi ăn uống; dịch vụ riêng của lịch được ưu tiên theo cấu hình kế thừa tiện ích.
+
+Thông tin tour/giá được đọc mới mỗi yêu cầu. Chỉ phần nhận xét được cache theo nội dung dữ liệu trong 5 phút và gộp các lời gọi đồng thời giống nhau. Python `/internal/compare-tours` chỉ diễn giải ưu điểm, điểm cân nhắc và gợi ý lựa chọn; kết quả sai schema/mã tour, timeout hoặc lỗi provider dùng nhận xét từ catalog. Chạy `npm run test:comparison` từ gốc để kiểm tra bằng dữ liệu giả, không gọi provider hay database thật.
+
 ## Human support chat
 
 `ChatModule` owns the authenticated `/chat` HTTP API and `/chat` Socket.IO

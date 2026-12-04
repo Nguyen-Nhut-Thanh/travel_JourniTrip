@@ -13,4 +13,9 @@ export class BannersPublicController {
     async getSeasonalTheme() {
         return this.bannersService.getSeasonalTheme();
     }
+    @Get("seasonal-showcase")
+    @Header("Cache-Control", "no-store, no-cache, must-revalidate")
+    async getSeasonalShowcase() {
+        return this.bannersService.getSeasonalShowcase();
+    }
 }

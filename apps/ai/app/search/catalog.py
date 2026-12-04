@@ -7,6 +7,7 @@ from app.database import fetch_rows
 from app.schemas import Criteria, RecommendedTour
 from app.core.normalizer import normalized, contains_phrase
 from app.core.constants import DESTINATION_SYNONYMS
+from app.core.vietnam import REGION_NAMES, canonical_province
 
 VN_TIME = timezone(timedelta(hours=7))
 
@@ -30,7 +31,7 @@ SCHEDULES = """
 SELECT t.tour_id, t.name, t.code, t.tour_type, t.summary, t.duration_days, t.duration_nights,
        s.tour_schedule_id, s.start_date, s.price AS base_price, l.name AS departure,
        COALESCE(media.image_url, '') AS image_url, dest.names AS destinations,
-       dest.country_names, dest.region_names,
+       dest.country_names, dest.region_names, dest.ancestor_names,
        tr.name AS transport,
        lower(COALESCE(tr.transport_type, '')) AS transport_type,
        prices.adult, prices.child, prices.infant,
@@ -45,17 +46,21 @@ LEFT JOIN LATERAL (
     WHERE i.tour_id = t.tour_id AND i.is_cover = 1 ORDER BY i.sort_order, i.image_id LIMIT 1)) AS image_url
 ) media ON TRUE
 LEFT JOIN LATERAL (
-  SELECT 
-    array_agg(loc.name ORDER BY d.visit_order, d.location_id) AS names,
-    array_agg(DISTINCT country.name) FILTER (WHERE country.name IS NOT NULL) AS country_names,
-    array_agg(DISTINCT region.name) FILTER (WHERE region.name IS NOT NULL) AS region_names
-  FROM tour_destinations d
-  JOIN locations loc USING (location_id)
-  LEFT JOIN locations region ON region.location_id = loc.parent_id
-  LEFT JOIN locations country ON (
-    country.country_code = loc.country_code AND country.location_type = 'country'
+  WITH RECURSIVE ancestors AS (
+    SELECT loc.location_id, loc.parent_id, loc.name, loc.location_type, loc.country_code, ARRAY[loc.location_id] AS path
+    FROM tour_destinations d JOIN locations loc USING (location_id) WHERE d.tour_id = t.tour_id
+    UNION ALL
+    SELECT parent.location_id, parent.parent_id, parent.name, parent.location_type, parent.country_code, child.path || parent.location_id
+    FROM ancestors child JOIN locations parent ON parent.location_id = child.parent_id
+    WHERE NOT parent.location_id = ANY(child.path)
   )
-  WHERE d.tour_id = t.tour_id
+  SELECT
+    (SELECT array_agg(loc.name ORDER BY d.visit_order, d.location_id)
+      FROM tour_destinations d JOIN locations loc USING (location_id) WHERE d.tour_id = t.tour_id) AS names,
+    array_agg(DISTINCT name) FILTER (WHERE location_type = 'country') AS country_names,
+    array_agg(DISTINCT name) FILTER (WHERE location_type = 'subcountry_region' AND country_code = 'VN') AS region_names,
+    array_agg(DISTINCT name) AS ancestor_names
+  FROM ancestors
 ) dest ON TRUE
 LEFT JOIN LATERAL (
   SELECT max(p.price) FILTER (WHERE upper(trim(p.passenger_type)) = 'ADULT') AS adult,
@@ -96,12 +101,15 @@ async def schedule_rows(db: Connection | Pool, criteria: Criteria, schedule_id: 
 
 def matches_destination(target_dest: str, row: dict) -> bool:
     norm_target = normalized(target_dest)
+    if norm_target in REGION_NAMES:
+        return any(normalized(name) == normalized(REGION_NAMES[norm_target]) for name in row.get('region_names') or [])
     candidates = DESTINATION_SYNONYMS.get(norm_target, [norm_target])
     row_names = [
         row['name'],
         *(row.get('destinations') or []),
         *(row.get('country_names') or []),
-        *(row.get('region_names') or [])
+        *(row.get('region_names') or []),
+        *(row.get('ancestor_names') or []),
     ]
     for cand in candidates:
         if any(contains_phrase(name, cand) for name in row_names):
@@ -129,6 +137,6 @@ def tour_card(row: dict) -> RecommendedTour:
         id=row["tour_id"], title=row["name"], url=f'/tours/{row["tour_id"]}', image_url=row.get("image_url") or None,
         price=float(discounted(original, row)), original_price=float(original),
         duration=f'{row["duration_days"]} ngày {row["duration_nights"]} đêm', schedule_id=row["tour_schedule_id"],
-        departure_date=utc(row["start_date"]), destination=" · ".join(row.get("destinations") or []), transport=row.get("transport"),
+        departure_date=utc(row["start_date"]), destination=" · ".join(canonical_province(name) or name for name in row.get("destinations") or []), transport=row.get("transport"),
     )
 

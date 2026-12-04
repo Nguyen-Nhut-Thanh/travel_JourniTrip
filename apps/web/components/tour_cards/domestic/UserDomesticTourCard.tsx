@@ -15,10 +15,10 @@ import {
   Users,
 } from "lucide-react";
 import Link from "next/link";
-import { useId } from "react";
+import { memo, useId } from "react";
 import type { FlashDealItem } from "shared";
 
-export function DomesticTourCard({ item }: { item: FlashDealItem }) {
+export const DomesticTourCard = memo(function DomesticTourCard({ item }: { item: FlashDealItem }) {
   const { favorite, pending, handleFavoriteClick } = useTourFavorite(
     item.tour_id,
     item.name,
@@ -32,7 +32,7 @@ export function DomesticTourCard({ item }: { item: FlashDealItem }) {
     !!item.original_price && item.original_price > (item.sale_price || 0);
 
   return (
-    <article className="group relative isolate flex h-[260px] w-full max-w-[560px] min-w-0 gap-3 overflow-hidden rounded-[20px] border border-blue-100 bg-[radial-gradient(ellipse_at_100%_20%,#e7f0ff_0%,transparent_35%),linear-gradient(135deg,#fff_40%,#f8fbff_100%)] p-3 shadow-[0_10px_28px_rgba(29,78,216,0.1)] transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_16px_36px_rgba(29,78,216,0.15)] max-sm:h-auto max-sm:flex-col">
+    <article className="group relative isolate flex h-[260px] w-full max-w-[560px] min-w-0 gap-3 overflow-hidden rounded-[20px] border border-blue-100 bg-[radial-gradient(ellipse_at_100%_20%,#e7f0ff_0%,transparent_35%),linear-gradient(135deg,#fff_40%,#f8fbff_100%)] p-3 shadow-[0_10px_28px_rgba(29,78,216,0.1)] transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_16px_36px_rgba(29,78,216,0.15)] max-lg:h-auto max-lg:flex-col">
       <Link
         href={item.link || `/tours/${item.tour_id}`}
         aria-label={`Đặt tour ${item.name}`}
@@ -48,7 +48,7 @@ export function DomesticTourCard({ item }: { item: FlashDealItem }) {
           </clipPath>
         </defs>
       </svg>
-      <div className="pointer-events-none relative z-20 h-full w-[34%] shrink-0 max-sm:aspect-[16/10] max-sm:h-auto max-sm:w-full">
+      <div className="pointer-events-none relative z-20 h-full w-[34%] shrink-0 max-lg:aspect-[16/10] max-lg:h-auto max-lg:w-full">
         <div
           className="absolute -bottom-[3px] -right-[3px] left-0 top-0 bg-gradient-to-br from-sky-100 via-blue-100/80 to-sky-200/70"
           style={{
@@ -66,16 +66,18 @@ export function DomesticTourCard({ item }: { item: FlashDealItem }) {
           <img
             src={imageUrl}
             alt={item.name || "Tour nội địa"}
+            loading="lazy"
+            decoding="async"
             className="h-full w-full object-cover object-center transition-transform duration-700 ease-out group-hover:scale-105 motion-reduce:transition-none"
           />
           <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-slate-900/50 via-slate-900/15 to-transparent" />
         </div>
         {item.discount_percent ? (
-          <span className="absolute left-3.5 top-3.5 inline-flex max-w-[calc(100%-70px)] items-center gap-1 truncate rounded-full border border-rose-500/80 bg-white/40 px-2.5 py-1 text-[11px] font-extrabold text-rose-600 shadow-lg shadow-rose-900/10 backdrop-blur-lg">
+          <span className="absolute left-3.5 top-3.5 inline-flex max-w-[calc(100%-70px)] items-center gap-1 truncate rounded-full border border-rose-500/80 bg-white/90 px-2.5 py-1 text-[11px] font-extrabold text-rose-600 shadow-lg shadow-rose-900/10">
             −{item.discount_percent}%
           </span>
         ) : (
-          <span className="absolute left-3.5 top-3.5 max-w-[calc(100%-70px)] truncate rounded-full bg-[#2563eb]/65 px-2.5 py-1 text-[10px] font-semibold text-white shadow-md shadow-blue-950/20 backdrop-blur-lg">
+          <span className="absolute left-3.5 top-3.5 max-w-[calc(100%-70px)] truncate rounded-full bg-[#2563eb]/90 px-2.5 py-1 text-[10px] font-semibold text-white shadow-md shadow-blue-950/20">
             Tour nổi bật
           </span>
         )}
@@ -83,11 +85,11 @@ export function DomesticTourCard({ item }: { item: FlashDealItem }) {
           active={favorite}
           loading={pending}
           onClick={handleFavoriteClick}
-          className={`pointer-events-auto absolute right-3.5 top-3.5 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-white/65 shadow-md ring-2 ring-white/40 backdrop-blur-lg transition hover:scale-105 hover:bg-white/90 disabled:opacity-50 ${favorite ? "text-red-500" : "text-slate-500"}`}
+          className={`pointer-events-auto absolute right-3.5 top-3.5 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-white/90 shadow-md ring-2 ring-white/40 transition hover:scale-105 hover:bg-white disabled:opacity-50 ${favorite ? "text-red-500" : "text-slate-500"}`}
           iconClassName="h-4 w-4"
           label={favorite ? "Bỏ khỏi yêu thích" : "Thêm vào yêu thích"}
         />
-        <div className="absolute bottom-5 left-3.5 inline-flex max-w-[calc(100%-28px)] items-center gap-1.5 rounded-full border border-white/15 bg-slate-900/50 px-3 py-1.5 text-[11px] font-medium text-white backdrop-blur-md">
+        <div className="absolute bottom-5 left-3.5 inline-flex max-w-[calc(100%-28px)] items-center gap-1.5 rounded-full border border-white/15 bg-slate-900/80 px-3 py-1.5 text-[11px] font-medium text-white">
           <MapPin className="h-3.5 w-3.5 shrink-0" />
           <span className="truncate">{item.departure_name || "Khám phá Việt Nam"}</span>
         </div>
@@ -143,7 +145,7 @@ export function DomesticTourCard({ item }: { item: FlashDealItem }) {
             {item.summary || ""}
           </p>
 
-          <div className="mt-2 grid grid-cols-3 divide-x divide-blue-100 rounded-xl bg-blue-50/70 px-1 py-1.5">
+          <div className="home-tour-facts mt-2 grid grid-cols-3 divide-x divide-blue-100 rounded-xl bg-blue-50/70 px-1 py-1.5">
             <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] grid-rows-2 items-center px-1.5 sm:px-2.5">
               <Calendar className="row-span-2 mr-1.5 h-3.5 w-3.5 shrink-0 self-center text-blue-600" />
               <span className="truncate text-[10px] font-medium text-slate-500">
@@ -217,4 +219,4 @@ export function DomesticTourCard({ item }: { item: FlashDealItem }) {
       </div>
     </article>
   );
-}
+});

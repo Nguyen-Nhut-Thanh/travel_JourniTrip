@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import type { SeasonType } from "shared";
 import { PARTICLE_DENSITIES } from "@/lib/banners/client/seasonalConstants";
+import { TOUR_SLIDER_MOTION_EVENT } from "@/lib/ui/tourSliderMotion";
 
 export interface SeasonalParticlesProps {
   season: SeasonType;
@@ -26,8 +27,11 @@ export function SeasonalParticles({
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    let animationFrameId: number;
-    let isPaused = false;
+    let animationFrameId = 0;
+    let previousFrame = 0;
+    let sliderMoving = document.documentElement.hasAttribute("data-tour-scrolling");
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const touchDevice = window.matchMedia("(pointer: coarse)");
 
     // Resize canvas based on whether it is fixed fullscreen or bounded in container
     const resizeCanvas = () => {
@@ -125,20 +129,20 @@ export function SeasonalParticles({
         }
       }
 
-      update() {
+      update(step: number) {
         if (!canvas) return;
-        this.y += this.speedY;
+        this.y += this.speedY * step;
 
         if (season === "spring") {
-          this.x += this.speedX + Math.sin(this.angle) * 0.8;
-          this.angle += this.spin;
+          this.x += (this.speedX + Math.sin(this.angle) * 0.8) * step;
+          this.angle += this.spin * step;
         } else if (season === "summer") {
-          this.x += this.speedX + Math.sin(this.y * this.swayFrequency) * 0.6;
+          this.x += (this.speedX + Math.sin(this.y * this.swayFrequency) * 0.6) * step;
         } else if (season === "autumn") {
-          this.x += this.speedX + Math.sin(this.angle) * 1.2;
-          this.angle += this.spin;
+          this.x += (this.speedX + Math.sin(this.angle) * 1.2) * step;
+          this.angle += this.spin * step;
         } else {
-          this.x += this.speedX + Math.sin(this.y * 0.02) * 0.3;
+          this.x += (this.speedX + Math.sin(this.y * 0.02) * 0.3) * step;
         }
 
         // Loop around edges
@@ -208,35 +212,54 @@ export function SeasonalParticles({
     }
 
     // Populate particles based on density configuration
-    const particleCount = PARTICLE_DENSITIES[density]?.[season] ?? 60;
+    const baseCount = PARTICLE_DENSITIES[density]?.[season] ?? 60;
+    const areaScale = Math.min(1, (canvas.width * canvas.height) / (1440 * 900));
+    const particleCount = Math.max(8, Math.round(baseCount * areaScale));
     const particles: Particle[] = [];
     for (let i = 0; i < particleCount; i++) {
       particles.push(new Particle());
     }
 
     // Main animation loop
-    const renderLoop = () => {
-      if (!isPaused && canvas && ctx) {
+    const renderLoop = (timestamp: number) => {
+      animationFrameId = 0;
+      if (document.hidden || reducedMotion.matches || sliderMoving) return;
+      const interval = touchDevice.matches ? 1000 / 30 : 0;
+      if (timestamp - previousFrame >= interval) {
+        const step = previousFrame ? Math.min((timestamp - previousFrame) / (1000 / 60), 3) : 1;
+        previousFrame = timestamp;
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         for (let i = 0; i < particles.length; i++) {
-          particles[i].update();
+          particles[i].update(step);
           particles[i].draw();
         }
       }
       animationFrameId = requestAnimationFrame(renderLoop);
     };
 
-    renderLoop();
-
-    // Pause animation when page tab is hidden to save resources
-    const handleVisibilityChange = () => {
-      isPaused = document.hidden;
+    // Stop scheduling frames when hidden or reduced motion is requested.
+    const syncAnimation = () => {
+      cancelAnimationFrame(animationFrameId);
+      previousFrame = 0;
+      if (reducedMotion.matches) ctx.clearRect(0, 0, canvas.width, canvas.height);
+      if (!document.hidden && !reducedMotion.matches && !sliderMoving) {
+        animationFrameId = requestAnimationFrame(renderLoop);
+      }
     };
-    document.addEventListener("visibilitychange", handleVisibilityChange);
+    const handleSliderMotion = (event: Event) => {
+      sliderMoving = Boolean((event as CustomEvent<boolean>).detail);
+      syncAnimation();
+    };
+    syncAnimation();
+    document.addEventListener("visibilitychange", syncAnimation);
+    reducedMotion.addEventListener("change", syncAnimation);
+    window.addEventListener(TOUR_SLIDER_MOTION_EVENT, handleSliderMotion);
 
     return () => {
       window.removeEventListener("resize", resizeCanvas);
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      document.removeEventListener("visibilitychange", syncAnimation);
+      reducedMotion.removeEventListener("change", syncAnimation);
+      window.removeEventListener(TOUR_SLIDER_MOTION_EVENT, handleSliderMotion);
       cancelAnimationFrame(animationFrameId);
     };
   }, [season, density, fixed]);

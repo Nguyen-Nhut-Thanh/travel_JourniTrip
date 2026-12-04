@@ -10,27 +10,22 @@ import { formatDate } from "@/lib/utils/dateTime";
 import { normalizeImageSrc } from "@/lib/utils/images";
 import { Calendar, Clock, Hash, MapPin, Users } from "lucide-react";
 import Link from "next/link";
-import { useMemo } from "react";
+import { memo } from "react";
 import type { FlashDealItem } from "shared";
 
-export default function FlashDealCard({ item }: { item: FlashDealItem }) {
-  const countdown = useCountdown(
-    item.countdown_to || item.end_date || new Date().toISOString(),
-  );
+function FlashDealCountdown({ targetDate }: { targetDate: string }) {
+  const countdown = useCountdown(targetDate);
+  const d = String(countdown.days).padStart(2, "0");
+  const h = String(countdown.hours).padStart(2, "0");
+  const m = String(countdown.minutes).padStart(2, "0");
+  const s = String(countdown.seconds).padStart(2, "0");
+  const countdownLabel = countdown.days > 0 ? `${d} ngày ${h}:${m}:${s}` : `${h}:${m}:${s}`;
+
+  return <span>{countdownLabel}</span>;
+}
+
+function FlashDealCard({ item }: { item: FlashDealItem }) {
   const { favorite, pending, handleFavoriteClick } = useTourFavorite(item.tour_id, item.name);
-
-  const countdownLabel = useMemo(() => {
-    const d = String(countdown.days).padStart(2, "0");
-    const h = String(countdown.hours).padStart(2, "0");
-    const m = String(countdown.minutes).padStart(2, "0");
-    const s = String(countdown.seconds).padStart(2, "0");
-
-    if (countdown.days > 0) {
-      return `${d} ngày ${h}:${m}:${s}`;
-    }
-
-    return `${h}:${m}:${s}`;
-  }, [countdown.days, countdown.hours, countdown.minutes, countdown.seconds]);
 
   const imageUrl =
     normalizeImageSrc(item.cover_image_url || item.image_url) ||
@@ -48,6 +43,8 @@ export default function FlashDealCard({ item }: { item: FlashDealItem }) {
         <img
           src={imageUrl}
           alt={item.name || "Tour"}
+          loading="lazy"
+          decoding="async"
           className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
         />
 
@@ -55,10 +52,10 @@ export default function FlashDealCard({ item }: { item: FlashDealItem }) {
           active={favorite}
           loading={pending}
           onClick={handleFavoriteClick}
-          className={`absolute left-4 top-4 z-20 flex h-9 w-9 items-center justify-center rounded-full backdrop-blur-md transition-all hover:scale-110 ${
+          className={`absolute left-4 top-4 z-20 flex h-9 w-9 items-center justify-center rounded-full transition-all hover:scale-110 ${
             favorite
               ? "bg-rose-500 text-white"
-              : "bg-black/20 text-white hover:bg-white/25"
+              : "bg-black/50 text-white hover:bg-black/65"
           }`}
           iconClassName="h-5 w-5"
           label={
@@ -80,8 +77,8 @@ export default function FlashDealCard({ item }: { item: FlashDealItem }) {
             <span>Giờ chót</span>
           </div>
           <div className="w-9 shrink-0" />
-          <div className={`flex-1 rounded-lg bg-white/80 py-1.5 text-center text-sm font-black ${accentText} shadow-sm backdrop-blur-sm`}>
-            {countdownLabel}
+          <div className={`flex-1 rounded-lg bg-white/95 py-1.5 text-center text-sm font-black ${accentText} shadow-sm`}>
+            <FlashDealCountdown targetDate={item.countdown_to || item.end_date || item.start_date} />
           </div>
         </div>
       </div>
@@ -181,3 +178,5 @@ export default function FlashDealCard({ item }: { item: FlashDealItem }) {
     </article>
   );
 }
+
+export default memo(FlashDealCard);

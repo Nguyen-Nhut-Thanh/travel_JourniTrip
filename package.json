@@ -16,6 +16,7 @@
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "test:chatbot": "npm run build --workspace=shared && tsx --tsconfig apps/api/tsconfig.json --test apps/api/test/ai-chat.test.ts && tsx --tsconfig apps/web/tsconfig.json --test apps/web/lib/chat/ai-session.test.tsx && npm run test:chatbot --workspace=ai",
+    "test:comparison": "npm run build --workspace=shared && tsx --tsconfig apps/api/tsconfig.json --test apps/api/test/tour-compare.test.ts && tsx --tsconfig apps/web/tsconfig.json --test apps/web/lib/hooks/tourCompare.test.tsx && npm run test:comparison --workspace=ai",
     "db:generate": "npm run prisma:generate --workspace=database",
     "db:push": "npm run prisma:push --workspace=database",
     "db:sync:membership": "tsx --tsconfig apps/api/tsconfig.json scripts/sync-membership-wallet.ts",

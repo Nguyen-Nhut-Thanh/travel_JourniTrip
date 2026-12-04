@@ -26,10 +26,10 @@ export default function FeaturedTourCard({ item }: FeaturedTourCardProps) {
   const bookingHref = `/booking?tourId=${item.tour_id}${item.schedule_id ? `&scheduleId=${item.schedule_id}` : ""}`;
 
   return (
-    <div className="group block h-[250px] w-full bg-transparent [perspective:1200px]">
-      <div className="relative h-full w-full rounded-[18px] transition-transform duration-700 [transform-style:preserve-3d] group-hover:[transform:rotateY(180deg)]">
+    <div className="featured-tour-card group block h-[250px] w-full bg-transparent [perspective:1200px]">
+      <div className="featured-tour-flip relative h-full w-full rounded-[18px] transition-transform duration-700 [transform-style:preserve-3d] group-hover:[transform:rotateY(180deg)]">
         {/* Mặt trước của Card */}
-        <div className="absolute inset-0 flex h-full w-full flex-col justify-between overflow-hidden rounded-[18px] border border-white/70 bg-white p-5 text-left shadow-[0_14px_34px_rgba(15,23,42,0.10)] [backface-visibility:hidden]">
+        <div className="featured-tour-front absolute inset-0 flex h-full w-full flex-col justify-between overflow-hidden rounded-[18px] border border-white/70 bg-white p-5 text-left shadow-[0_14px_34px_rgba(15,23,42,0.10)] [backface-visibility:hidden]">
           <Link
             href={bookingHref}
             className="absolute inset-0 z-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600"
@@ -37,7 +37,7 @@ export default function FeaturedTourCard({ item }: FeaturedTourCardProps) {
           />
 
           <div className="relative z-10 flex items-start justify-between gap-3 pointer-events-none">
-            <h3 className="truncate text-[15px] font-extrabold uppercase tracking-tight text-slate-900">
+            <h3 className="min-w-0 flex-1 truncate text-[15px] font-extrabold uppercase tracking-tight text-slate-900">
               {item.route_text}
             </h3>
 
@@ -122,7 +122,7 @@ export default function FeaturedTourCard({ item }: FeaturedTourCardProps) {
         </div>
 
         {/* Mặt sau của Card (khi lật 3D - theo thiết kế Hình 2) */}
-        <div className="absolute inset-0 flex flex-col justify-end overflow-hidden rounded-[18px] [backface-visibility:hidden] [transform:rotateY(180deg)]">
+        <div className="featured-tour-back absolute inset-0 flex flex-col justify-end overflow-hidden rounded-[18px] [backface-visibility:hidden] [transform:rotateY(180deg)]">
           <Image
             src={imageUrl}
             alt={item.name}
@@ -158,14 +158,14 @@ export default function FeaturedTourCard({ item }: FeaturedTourCardProps) {
             <div className="flex items-center justify-between">
               <Link
                 href={item.link || `/tours/${item.tour_id}`}
-                className="pointer-events-auto text-xs font-semibold text-white/95 transition-colors hover:text-white hover:underline sm:text-sm"
+                className="pointer-events-auto inline-flex min-h-11 items-center text-xs font-semibold text-white/95 transition-colors hover:text-white hover:underline sm:text-sm"
               >
                 Xem chi tiết
               </Link>
 
               <Link
                 href={bookingHref}
-                className="pointer-events-auto inline-flex items-center justify-center rounded-full bg-neutral-800/85 px-4 py-1.5 text-xs font-semibold text-white shadow-sm backdrop-blur-md transition-all hover:bg-neutral-900 hover:shadow-md active:scale-95 border border-white/10 sm:text-sm"
+                className="pointer-events-auto inline-flex min-h-11 items-center justify-center rounded-full bg-neutral-800/85 px-4 py-1.5 text-xs font-semibold text-white shadow-sm backdrop-blur-md transition-all hover:bg-neutral-900 hover:shadow-md active:scale-95 border border-white/10 sm:text-sm"
               >
                 Đặt ngay
               </Link>

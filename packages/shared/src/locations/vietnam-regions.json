@@ -1,0 +1,5 @@
+[
+  { "key": "north", "name": "Miền Bắc", "slug": "mien-bac", "aliases": ["Miền Bắc", "Bắc Bộ"] },
+  { "key": "central", "name": "Miền Trung", "slug": "mien-trung", "aliases": ["Miền Trung", "Trung Bộ"] },
+  { "key": "south", "name": "Miền Nam", "slug": "mien-nam", "aliases": ["Miền Nam", "Nam Bộ"] }
+]

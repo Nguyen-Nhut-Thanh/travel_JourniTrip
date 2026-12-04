@@ -35,6 +35,22 @@ export class BannersAdminController {
     return this.bannersService.updateSeasonalTheme(data);
   }
 
+  @Get('admin/seasonal-showcase')
+  async getSeasonalShowcase() {
+    return this.bannersService.getSeasonalShowcase();
+  }
+
+  @Post('admin/seasonal-showcase')
+  async saveSeasonalShowcase(@Body() data: unknown) {
+    return this.bannersService.saveSeasonalShowcase(data);
+  }
+
+  @Post('admin/seasonal-showcase/upload')
+  @UseImageUpload()
+  async uploadSeasonalShowcase(@UploadedFile() file: Express.Multer.File) {
+    return this.bannersService.uploadSeasonalShowcase(file);
+  }
+
   @Get('admin/:id')
   async findOne(@Param('id', ParseIntPipe) id: number) {
     return this.bannersService.findOne(id);

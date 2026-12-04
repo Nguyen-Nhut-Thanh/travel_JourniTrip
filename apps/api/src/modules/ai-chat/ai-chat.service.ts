@@ -4,7 +4,7 @@ import {
   Logger,
   ServiceUnavailableException,
 } from "@nestjs/common";
-import { tourIntentSchema, voucherAudienceLabel } from "shared";
+import { canonicalVietnamProvince, tourIntentSchema, voucherAudienceLabel } from "shared";
 import type {
   AiChatResponse,
   AiChatTour,
@@ -16,6 +16,8 @@ import { VouchersService } from "../vouchers/vouchers.service";
 import { AiChatDto } from "./ai-chat.dto";
 import { AiChatTours, vnd } from "./ai-chat-tours.service";
 import { directIntent, isIndependentTourSearch, normalizeInterpretedIntent, parsePartyFromText, parseTourCategoryQuestion } from "./ai-chat-intent";
+import { parseTourRegionQuestion, TOUR_REGION_LABELS } from "./ai-chat-regions";
+import { parseDurationQuestion } from "./ai-chat-duration";
 export { parsePartyFromText } from "./ai-chat-intent";
 
 function referenceFor(card: AiChatTour): AiChatTourReference {
@@ -70,6 +72,8 @@ export class AiChatService {
     const independentSearch = !body.action && isIndependentTourSearch(message);
     const previous = independentSearch ? undefined : parsedContext?.data;
     const categoryQuestion = !body.action ? parseTourCategoryQuestion(message) : null;
+    const regionQuestion = !body.action ? parseTourRegionQuestion(message) : null;
+    const durationQuestion = !body.action ? parseDurationQuestion(message) : null;
     const partyFromText = body.action === "quote" ? parsePartyFromText(message) : undefined;
     const recent = body.recentTours ?? [];
     const selected =
@@ -80,6 +84,11 @@ export class AiChatService {
       intent = { ...directIntent, intent: "greeting" };
     } else if (categoryQuestion) {
       intent = { ...directIntent, intent: "search", tour_type: categoryQuestion };
+    } else if (regionQuestion) {
+      intent = { ...directIntent, intent: "search", ...regionQuestion,
+        tour_type: regionQuestion.destination_region ? "domestic" : null };
+    } else if (durationQuestion) {
+      intent = { ...directIntent, ...durationQuestion, intent: "search", context_mode: previous ? "refine" : "new" };
     } else if (body.action === "quote" && selected) {
       intent = {
         ...directIntent,
@@ -178,6 +187,8 @@ export class AiChatService {
       reference ||
       intent.tour_name ||
       intent.destination ||
+      intent.destination_region ||
+      intent.departure_region ||
       intent.tour_type ||
       intent.departure ||
       intent.departure_from ||
@@ -231,7 +242,7 @@ export class AiChatService {
     }
     if (!found.length) {
       return respond(
-        "Mình chưa tìm thấy tour còn đủ chỗ và phù hợp với các điều kiện này. Bạn thử đổi ngày, điểm khởi hành hoặc ngân sách nhé.",
+        `Mình chưa tìm thấy tour${intent.destination_region ? ` đến ${TOUR_REGION_LABELS[intent.destination_region]}` : ""} còn đủ chỗ và phù hợp với các điều kiện này. Bạn thử đổi ngày, điểm khởi hành hoặc ngân sách nhé.`,
         [],
         reference,
       );
@@ -286,6 +297,8 @@ export class AiChatService {
       intro = `Dạ, với ngân sách dưới ${vnd.format(intent.max_per_person)}/khách, mình tìm thấy ${cards.length} tour phù hợp sau:`;
     } else if (intent.destination) {
       intro = `Dạ, mình tìm thấy ${cards.length === 1 ? "tour" : `${cards.length} tour`} khám phá ${intent.destination} phù hợp với yêu cầu của bạn:`;
+    } else if (intent.destination_region) {
+      intro = `Dạ, mình tìm thấy ${cards.length === 1 ? "tour" : `${cards.length} tour`} khám phá ${TOUR_REGION_LABELS[intent.destination_region]} phù hợp với yêu cầu của bạn:`;
     } else if (
       intent.tour_type === "outbound" ||
       intent.tour_type === "international"
@@ -297,6 +310,11 @@ export class AiChatService {
       intro = `Dạ, mình tìm thấy ${cards.length === 1 ? "hành trình" : `${cards.length} hành trình`} nổi bật sau nhé:`;
     }
 
+    if (intent.duration_days != null || intent.duration_nights != null) {
+      const requested = [intent.duration_days != null ? `${intent.duration_days}${intent.duration_days_until != null ? `–${intent.duration_days_until}` : ""} ngày` : "", intent.duration_nights != null ? `${intent.duration_nights} đêm` : ""].filter(Boolean).join(" ");
+      const qualifier = intent.duration_mode === "exact" ? "đúng" : intent.duration_mode === "under" ? "không quá" : "gần";
+      intro += `\nMình ưu tiên thời lượng ${qualifier} ${requested}; số ngày/đêm thực tế được ghi ở từng tour bên dưới.`;
+    }
     const summaries = cards.map((c, i) => {
       const details = [
         c.duration,
@@ -338,6 +356,7 @@ export class AiChatService {
     }
 
     const vision = await this.recognizeImage(file);
+    vision.city_province = canonicalVietnamProvince(vision.city_province) ?? vision.city_province;
     if (!vision.identified || !vision.landmark_name) {
       const fallbackMsg =
         vision.description ||

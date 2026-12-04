@@ -1,7 +1,9 @@
 import { Injectable } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import { directIntent } from "./ai-chat-intent";
-import { TOUR_POLICY_DEFINITIONS } from "shared";
+import { regionLocationIds } from "./ai-chat-regions";
+import { durationDayBounds, durationDistance } from "./ai-chat-duration";
+import { canonicalVietnamProvince, TOUR_POLICY_DEFINITIONS } from "shared";
 import type { AiChatTour, AiChatTourReference, TourIntent } from "shared";
 import { PrismaService } from "../../infrastructure/database/prisma.service";
 import {
@@ -12,6 +14,29 @@ import {
 const hour = 3_600_000;
 const PAGE_SIZE = 100;
 const APPROX_BUDGET_TOLERANCE = 2_500_000;
+const locationIdentity = { name: true, slug: true } as const;
+const destinationLocationSelect = {
+  ...locationIdentity,
+  locations: { select: { ...locationIdentity,
+    locations: { select: { ...locationIdentity,
+      locations: { select: { ...locationIdentity, locations: { select: locationIdentity } } },
+    } },
+  } },
+} as const;
+type LocationText = { name: string; slug?: string; locations?: LocationText | null };
+function locationTerms(location: LocationText): string[] {
+  const terms: string[] = [];
+  for (let current: LocationText | null | undefined = location; current; current = current.locations) {
+    terms.push(current.name, current.slug ?? "", canonicalVietnamProvince(current.name) ?? "");
+  }
+  return terms;
+}
+function locationLabel(location: LocationText | undefined): string | undefined {
+  if (!location) return undefined;
+  const currentProvince = locationTerms(location).map(canonicalVietnamProvince).find(Boolean);
+  const name = canonicalVietnamProvince(location.name) ?? location.name;
+  return currentProvince && name !== currentProvince ? `${name} (${currentProvince})` : name;
+}
 type LandmarkSearch = { terms: string[]; city: string };
 
 const formatDate = new Intl.DateTimeFormat("vi-VN", {
@@ -157,10 +182,16 @@ export class AiChatTours {
       : undefined;
     const minStart = from > now ? from : now;
     const partySize = party ? party.adults + party.children + party.infants : 1;
-    const destination = normalize(intent.destination);
-    const departure = normalize(intent.departure);
+    const destination = normalize(canonicalVietnamProvince(intent.destination) ?? intent.destination);
+    const departure = normalize(canonicalVietnamProvince(intent.departure) ?? intent.departure);
     const tourName = normalize(intent.tour_name);
     const themes = intent.themes.map(normalize).filter(Boolean);
+    const regionLocations = intent.destination_region || intent.departure_region ? await this.prisma.locations.findMany({
+      select: { location_id: true, parent_id: true, slug: true, name: true, country_code: true, location_type: true },
+    }) : [];
+    const destinationIds = intent.destination_region ? regionLocationIds(regionLocations, intent.destination_region) : undefined;
+    const departureIds = intent.departure_region ? regionLocationIds(regionLocations, intent.departure_region) : undefined;
+    if (destinationIds?.length === 0 || departureIds?.length === 0) return [];
     const tourTypeFilter =
       intent.tour_type === "outbound" || intent.tour_type === "international"
         ? { in: ["outbound", "international"] }
@@ -172,6 +203,8 @@ export class AiChatTours {
       wantsDeals &&
       !reference &&
       !destination &&
+      !intent.destination_region &&
+      !intent.departure_region &&
       !departure &&
       !tourName &&
       !intent.tour_type &&
@@ -184,12 +217,14 @@ export class AiChatTours {
         tour_schedule_id: intent.change_departure
           ? undefined
           : reference?.scheduleId,
+        departure_location_id: departureIds ? { in: departureIds } : undefined,
         start_date: { gte: minStart, lt: until },
         quota: { gt: this.prisma.tour_schedules.fields.booked_count },
         tours: {
           status: 1,
-          duration_days: intent.duration_days ?? undefined,
+          duration_days: durationDayBounds(intent),
           tour_type: tourTypeFilter,
+          tour_destinations: destinationIds ? { some: { location_id: { in: destinationIds } } } : undefined,
         },
       },
       orderBy: [{ start_date: "asc" }, { tour_schedule_id: "asc" }],
@@ -235,11 +270,7 @@ export class AiChatTours {
               orderBy: { visit_order: "asc" },
               select: {
                 locations: {
-                  select: {
-                    name: true,
-                    slug: true,
-                    locations: { select: { name: true } },
-                  },
+                  select: destinationLocationSelect,
                 },
               },
             },
@@ -261,6 +292,7 @@ export class AiChatTours {
         pricing: ReturnType<typeof calculateBookingTourPrice>;
         score: number;
         budgetDiffRatio: number | null;
+        durationDistance: number;
         landmarkMatch: boolean;
       }
     >();
@@ -287,6 +319,8 @@ export class AiChatTours {
       }
       for (const schedule of results) {
         const tour = schedule.tours;
+        const distance = durationDistance(intent, tour.duration_days, tour.duration_nights);
+        if (distance == null) continue;
         if (
           schedule.start_date.getTime() - now.getTime() <
             tour.cut_off_hours * hour ||
@@ -299,15 +333,12 @@ export class AiChatTours {
           ({ locations }) => locations,
         );
         const destinationMatch =
-          contains(name, destination) ||
+          (!canonicalVietnamProvince(intent.destination) && contains(name, destination)) ||
           locations.some(
-            (location) =>
-              contains(normalize(location.name), destination) ||
-              contains(normalize(location.slug), destination) ||
-              contains(normalize(location.locations?.name), destination),
+            location => locationTerms(location).some(term => contains(normalize(term), destination)),
           );
         const departureMatch =
-          contains(normalize(schedule.departure_location.name), departure) ||
+          contains(normalize(canonicalVietnamProvince(schedule.departure_location.name) ?? schedule.departure_location.name), departure) ||
           contains(normalize(schedule.departure_location.slug), departure);
         if (
           !destinationMatch ||
@@ -412,9 +443,10 @@ export class AiChatTours {
         bestByTour.set(tour.tour_id, {
           score,
           budgetDiffRatio,
+          durationDistance: distance,
           landmarkMatch,
           pricing,
-          departure: schedule.departure_location.name,
+          departure: canonicalVietnamProvince(schedule.departure_location.name) ?? schedule.departure_location.name,
           tourType: tour.tour_type,
           card: {
             id: tour.tour_id,
@@ -429,7 +461,7 @@ export class AiChatTours {
             rating: Number(tour.rating_avg),
             rating_count: tour.rating_count,
             duration: `${tour.duration_days} ngày ${tour.duration_nights} đêm`,
-            destination: locations.at(-1)?.name,
+            destination: locationLabel(locations.at(-1)),
             summary: plain(tour.summary) || undefined,
             transport: tour.transports?.name,
           },
@@ -451,6 +483,7 @@ export class AiChatTours {
           : 0;
         return (
           dealPriority ||
+          a.durationDistance - b.durationDistance ||
           (a.budgetDiffRatio ?? 0) - (b.budgetDiffRatio ?? 0) ||
           b.score - a.score
         );
@@ -498,7 +531,7 @@ export class AiChatTours {
         transports: { select: { name: true } },
         tour_destinations: {
           orderBy: { visit_order: "asc" },
-          select: { locations: { select: { name: true } } },
+          select: { locations: { select: destinationLocationSelect } },
         },
         tour_policies: {
           orderBy: { policy_id: "asc" },
@@ -601,9 +634,9 @@ export class AiChatTours {
     } else {
       const duration = `${tour.duration_days} ngày ${tour.duration_nights} đêm`;
       const transport = tour.transports?.name;
-      const departure = schedule?.departure_location?.name;
+      const departure = canonicalVietnamProvince(schedule?.departure_location?.name) ?? schedule?.departure_location?.name;
       const destList = tour.tour_destinations
-        .map((d) => d.locations.name)
+        .map((d) => locationLabel(d.locations))
         .filter(Boolean);
       const uniqueDests = [...new Set(destList)];
 

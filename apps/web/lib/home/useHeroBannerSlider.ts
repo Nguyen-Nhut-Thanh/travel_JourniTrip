@@ -1,6 +1,7 @@
 "use client";
 
 import { normalizeImageSrc } from "@/lib/utils/images";
+import { useEffectsInViewport } from "@/lib/hooks/useEffectsInViewport";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ActiveBannerState, BannerItem, UseHeroBannerSliderParams, UseHeroBannerSliderReturn } from "shared";
 
@@ -32,7 +33,7 @@ export function useHeroBannerSlider({
       }));
   }, [banners]);
 
-  const slideContainerRef = useRef<HTMLDivElement | null>(null);
+  const { ref: slideContainerRef, visible: heroInView } = useEffectsInViewport<HTMLDivElement>(normalizedBanners.length > 0);
   const autoSlideTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const transitionUnlockTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isTransitioningRef = useRef(false);
@@ -40,6 +41,15 @@ export function useHeroBannerSlider({
   // Quản lý thứ tự slides hoàn toàn bằng React State thay vì DOM manipulation
   const [slides, setSlides] = useState<BannerItem[]>(normalizedBanners);
   const [animateKey, setAnimateKey] = useState(0);
+  const [reducedMotion, setReducedMotion] = useState(false);
+
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const update = () => setReducedMotion(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
 
   // Đồng bộ slides khi prop banners thay đổi
   useEffect(() => {
@@ -71,7 +81,7 @@ export function useHeroBannerSlider({
       isTransitioningRef.current = false;
       clearAutoSlide();
 
-      if (totalItems > 1) {
+      if (totalItems > 1 && !reducedMotion && heroInView) {
         autoSlideTimeoutRef.current = setTimeout(() => {
           if (isTransitioningRef.current) return;
           isTransitioningRef.current = true;
@@ -81,7 +91,7 @@ export function useHeroBannerSlider({
         }, autoSlideDelay);
       }
     }, slideAnimationDuration);
-  }, [autoSlideDelay, clearAutoSlide, clearTransitionUnlock, slideAnimationDuration, totalItems]);
+  }, [autoSlideDelay, clearAutoSlide, clearTransitionUnlock, slideAnimationDuration, totalItems, reducedMotion, heroInView]);
 
   useEffect(() => {
     unlockTransitionLaterRef.current = unlockTransitionLater;
@@ -139,8 +149,9 @@ export function useHeroBannerSlider({
   // Khởi động auto-slide ban đầu
   useEffect(() => {
     clearAutoSlide();
+    isTransitioningRef.current = false;
 
-    if (totalItems > 1) {
+    if (totalItems > 1 && !reducedMotion && heroInView) {
       autoSlideTimeoutRef.current = setTimeout(() => {
         if (isTransitioningRef.current) return;
         isTransitioningRef.current = true;
@@ -154,7 +165,7 @@ export function useHeroBannerSlider({
       clearAutoSlide();
       clearTransitionUnlock();
     };
-  }, [autoSlideDelay, clearAutoSlide, clearTransitionUnlock, totalItems, unlockTransitionLater]);
+  }, [autoSlideDelay, clearAutoSlide, clearTransitionUnlock, totalItems, unlockTransitionLater, reducedMotion, heroInView]);
 
   // Active banner luôn là slide vị trí 1 (slide đang được trình chiếu chính) hoặc slide 0 nếu chỉ có 1 slide
   const activeItem = slides[1] ?? slides[0] ?? null;

@@ -10,31 +10,36 @@ import HeroBanner from "@/components/banners/hero_banner/UserHeroBanner";
 import WhyChooseSection from "@/components/about/why_choose_us/WhyChooseSection";
 import { SeasonalHomeContainer } from "@/components/banners/seasonal_theme/UserSeasonalHomeContainer";
 import { HomeVoucherSection } from "@/components/vouchers/home_vouchers/UserHomeVoucherSection";
-import { getPublicBanners, getPublicHomeVouchers, getPublicSeasonalTheme } from "@/lib/home/api";
+import { getPublicBanners, getPublicHomeVouchers, getPublicSeasonalShowcase, getPublicSeasonalTheme } from "@/lib/home/api";
+import SeasonalShowcaseSection from "@/components/banners/seasonal_showcase/UserSeasonalShowcase";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 export default async function HomePage() {
-  const [banners, seasonalConfig, homeVouchersData] = await Promise.all([
+  const [banners, seasonalConfig, homeVouchersData, seasonalShowcase] = await Promise.all([
     getPublicBanners(),
     getPublicSeasonalTheme(),
     getPublicHomeVouchers(),
+    getPublicSeasonalShowcase(),
   ]);
 
   return (
     <SeasonalHomeContainer initialConfig={seasonalConfig}>
-      <HeroBanner banners={banners} />
-      <SearchBar />
-      <HomeVoucherSection initialData={homeVouchersData} />
-      <DomesticToursSection />
-      <AboutUsSection />
-      <TourRecommendationsSection />
-      <WhyChooseSection />
-      <FlashDealsSection />
-      <OutboundToursSection />
-      <FavoriteDestinationsSection />
-      <FeaturedToursSection />
+      <div id="home-page" className="min-w-0">
+        <HeroBanner banners={banners} />
+        <SearchBar />
+        <HomeVoucherSection initialData={homeVouchersData} />
+        <DomesticToursSection />
+        <SeasonalShowcaseSection showcase={seasonalShowcase} />
+        <TourRecommendationsSection />
+        <AboutUsSection />
+        <FlashDealsSection />
+        <WhyChooseSection />
+        <OutboundToursSection />
+        <FavoriteDestinationsSection />
+        <FeaturedToursSection />
+      </div>
     </SeasonalHomeContainer>
   );
 }

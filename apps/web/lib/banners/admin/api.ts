@@ -1,6 +1,6 @@
 import { requestJson } from "@/lib/http/requestJson";
 import { uploadContentImage } from "@/lib/http/contentImageUpload";
-import type { AdminBannerPayload, Banner, SeasonalThemeConfig } from 'shared';
+import type { AdminBannerPayload, Banner, SeasonalShowcase, SeasonalShowcasePayload, SeasonalThemeConfig } from 'shared';
 
 export function fetchAdminBanners() {
   return requestJson<Banner[]>("/banners/admin", {
@@ -61,6 +61,26 @@ export function fetchAdminSeasonalTheme(): Promise<SeasonalThemeConfig> {
     authMode: "admin",
     fallbackMessage: "Không thể tải cấu hình hiệu ứng 4 mùa",
   });
+}
+
+export function fetchAdminSeasonalShowcase() {
+  return requestJson<SeasonalShowcase | null>("/banners/admin/seasonal-showcase", {
+    authMode: "admin",
+    fallbackMessage: "Không thể tải chủ đề mùa",
+  });
+}
+
+export function saveAdminSeasonalShowcase(payload: SeasonalShowcasePayload) {
+  return requestJson<SeasonalShowcase>("/banners/admin/seasonal-showcase", {
+    authMode: "admin",
+    method: "POST",
+    body: payload,
+    fallbackMessage: "Không thể lưu chủ đề mùa",
+  });
+}
+
+export function uploadAdminSeasonalShowcaseImage(file: File) {
+  return uploadContentImage("seasonalShowcase", file, "Không thể tải ảnh chủ đề lên.");
 }
 
 export function saveAdminSeasonalTheme(

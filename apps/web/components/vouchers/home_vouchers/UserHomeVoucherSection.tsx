@@ -1,53 +1,23 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { ChevronLeft, ChevronRight, Gift, Sparkles, Ticket } from "lucide-react";
 import Link from "next/link";
 import { HomeVoucherCard } from "@/components/vouchers/home_vouchers/UserHomeVoucherCard";
 import { HomeVoucherDetailModal } from "@/components/vouchers/home_vouchers/UserHomeVoucherDetailModal";
+import { useHorizontalTourSlider } from "@/lib/hooks/useHorizontalTourSlider";
+import { useEffectsInViewport } from "@/lib/hooks/useEffectsInViewport";
 import type { PublicHomeVouchersData, Voucher } from "shared";
 
 export function HomeVoucherSection({ initialData }: { initialData?: PublicHomeVouchersData }) {
   const [data] = useState<PublicHomeVouchersData | undefined>(initialData);
   const [selectedVoucher, setSelectedVoucher] = useState<Voucher | null>(null);
-  const sliderRef = useRef<HTMLDivElement | null>(null);
-  const [canScrollLeft, setCanScrollLeft] = useState(false);
-  const [canScrollRight, setCanScrollRight] = useState(false);
 
   const config = data?.config;
   const vouchers = data?.vouchers || [];
+  const { ref: sectionRef, visible } = useEffectsInViewport<HTMLElement>(Boolean(config?.enabled && vouchers.length));
 
-  const updateScrollState = () => {
-    const el = sliderRef.current;
-    if (!el) return;
-    const maxScrollLeft = el.scrollWidth - el.clientWidth;
-    setCanScrollLeft(el.scrollLeft > 4);
-    setCanScrollRight(el.scrollLeft < maxScrollLeft - 4);
-  };
-
-  useEffect(() => {
-    const el = sliderRef.current;
-    if (!el) return;
-    updateScrollState();
-    const handleScroll = () => updateScrollState();
-    const handleResize = () => updateScrollState();
-    el.addEventListener("scroll", handleScroll, { passive: true });
-    window.addEventListener("resize", handleResize);
-    return () => {
-      el.removeEventListener("scroll", handleScroll);
-      window.removeEventListener("resize", handleResize);
-    };
-  }, [vouchers.length]);
-
-  const scrollSlider = (direction: "left" | "right") => {
-    const el = sliderRef.current;
-    if (!el) return;
-    const scrollAmount = Math.max(320, el.clientWidth * 0.75);
-    el.scrollBy({
-      left: direction === "left" ? -scrollAmount : scrollAmount,
-      behavior: "smooth",
-    });
-  };
+  const { sliderRef, canScrollLeft, canScrollRight, scroll: scrollSlider } = useHorizontalTourSlider(vouchers.length, Boolean(config?.enabled));
 
   // If campaign is disabled by admin or no vouchers to show, don't render the section
   if (!config?.enabled || vouchers.length === 0) {
@@ -56,13 +26,15 @@ export function HomeVoucherSection({ initialData }: { initialData?: PublicHomeVo
 
   return (
     <section
+      ref={sectionRef}
+      data-effects-active={visible}
       data-seasonal-voucher="true"
-      className="relative px-4 py-8 sm:px-6 lg:px-20 transition-colors duration-700 bg-gradient-to-b from-blue-50/40 via-sky-50/30 to-transparent"
+      className="relative bg-gradient-to-b from-blue-50/40 via-sky-50/30 to-transparent px-4 py-8 transition-colors duration-700 sm:px-6 lg:px-8 xl:px-20"
     >
       <div className="mx-auto max-w-[1440px]">
         {/* Header Bar */}
-        <div className="mb-6 flex items-end justify-between gap-4">
-          <div className="space-y-2">
+        <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+          <div className="min-w-0 flex-1 basis-64 space-y-2">
             {config.badge && (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-100 px-3 py-1 text-xs font-black tracking-wide text-blue-700 uppercase">
                 <Gift size={13} className="text-amber-500" />
@@ -80,10 +52,10 @@ export function HomeVoucherSection({ initialData }: { initialData?: PublicHomeVo
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             <Link
               href="/account"
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 shadow-sm transition hover:bg-slate-50"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 shadow-sm transition hover:bg-slate-50"
             >
               <Ticket size={14} className="text-blue-600" />
               <span>Ví voucher của tôi</span>
@@ -95,7 +67,7 @@ export function HomeVoucherSection({ initialData }: { initialData?: PublicHomeVo
                   type="button"
                   onClick={() => scrollSlider("left")}
                   disabled={!canScrollLeft}
-                  className={`flex h-10 w-10 items-center justify-center rounded-full bg-white shadow-sm border border-slate-200 transition ${
+                  className={`flex h-11 w-11 items-center justify-center rounded-full bg-white shadow-sm border border-slate-200 transition ${
                     canScrollLeft
                       ? "text-slate-700 hover:bg-slate-50 hover:text-slate-900"
                       : "cursor-not-allowed opacity-30 text-slate-300"
@@ -108,7 +80,7 @@ export function HomeVoucherSection({ initialData }: { initialData?: PublicHomeVo
                   type="button"
                   onClick={() => scrollSlider("right")}
                   disabled={!canScrollRight}
-                  className={`flex h-10 w-10 items-center justify-center rounded-full bg-white shadow-sm border border-slate-200 transition ${
+                  className={`flex h-11 w-11 items-center justify-center rounded-full bg-white shadow-sm border border-slate-200 transition ${
                     canScrollRight
                       ? "text-slate-700 hover:bg-slate-50 hover:text-slate-900"
                       : "cursor-not-allowed opacity-30 text-slate-300"
@@ -125,11 +97,10 @@ export function HomeVoucherSection({ initialData }: { initialData?: PublicHomeVo
         {/* Vouchers Slider */}
         <div
           ref={sliderRef}
-          className="flex gap-5 overflow-x-auto scroll-smooth pb-3 pt-1"
-          style={{
-            msOverflowStyle: "none",
-            scrollbarWidth: "none",
-          }}
+          className="tour-horizontal-slider flex gap-4 pb-3 pt-1 sm:gap-5"
+          role="region"
+          aria-label="Ưu đãi voucher"
+          tabIndex={0}
         >
           {vouchers.map((voucher) => (
             <HomeVoucherCard

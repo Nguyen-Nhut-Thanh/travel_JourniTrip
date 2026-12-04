@@ -5,6 +5,7 @@ import type { SeasonalThemeConfig } from "shared";
 import { getPublicSeasonalTheme } from "@/lib/home/api";
 import { SeasonalParticles } from "@/components/banners/seasonal_theme/UserSeasonalParticles";
 import { SeasonalThemeWrapper } from "@/components/banners/seasonal_theme/UserSeasonalThemeWrapper";
+import { useDesktopEffects } from "@/lib/hooks/useDesktopEffects";
 
 export interface SeasonalHomeContainerProps {
   children: ReactNode;
@@ -24,6 +25,7 @@ export function SeasonalHomeContainer({
       particleDensity: "normal",
     },
   );
+  const allowFullPageParticles = useDesktopEffects();
 
   useEffect(() => {
     let active = true;
@@ -43,7 +45,7 @@ export function SeasonalHomeContainer({
   }, []);
 
   const showParticles =
-    config.mode !== "disabled" && config.enableParticles;
+    config.mode !== "disabled" && config.enableParticles && allowFullPageParticles;
   const showColors =
     config.mode !== "disabled" && config.enableColors;
 
@@ -52,7 +54,7 @@ export function SeasonalHomeContainer({
       activeSeason={config.activeSeason}
       enableColors={showColors}
     >
-      {/* Real-time full-page particle canvas */}
+      {/* Full-page animation is reserved for fine-pointer devices with motion enabled. */}
       {showParticles && (
         <SeasonalParticles
           season={config.activeSeason}

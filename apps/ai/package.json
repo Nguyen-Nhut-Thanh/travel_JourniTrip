@@ -8,6 +8,7 @@
     "start": "node run.mjs start",
     "index": "node run.mjs index",
     "test": "node run.mjs test",
-    "test:chatbot": "node run.mjs test:chatbot"
+    "test:chatbot": "node run.mjs test:chatbot",
+    "test:comparison": "node run.mjs test:comparison"
   }
 }

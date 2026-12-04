@@ -19,7 +19,7 @@ async function main() {
     console.log('    --dry-run       Kiểm tra dữ liệu mà không ghi vào database');
     console.log('    --file <path>   Nạp từ file JSON tùy chỉnh');
     console.log('    --remote        Tải trực tiếp từ GitHub VN Region API');
-    console.log('    (Mặc định)      Nạp từ file cục bộ tích hợp sẵn (scripts_data/data/provinces.json)');
+    console.log('    (Mặc định)      Nạp bộ tỉnh/thành dùng chung (packages/shared/src/locations/vietnam-provinces.json)');
     console.log('========================================================\n');
     return;
   }

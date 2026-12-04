@@ -3,9 +3,10 @@
 import { DomesticTourCard } from "@/components/tour_cards/domestic/UserDomesticTourCard";
 import DomesticTourCardSkeleton from "@/components/tour_cards/domestic/UserDomesticTourCardSkeleton";
 import { getPublicTours } from "@/lib/tours/client/api";
+import { useHorizontalTourSlider } from "@/lib/hooks/useHorizontalTourSlider";
 import { ArrowRight, ChevronLeft, ChevronRight, Compass } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { FlashDealItem, PublicTourCard } from "shared";
 
 function toCardItem(tour: PublicTourCard): FlashDealItem | null {
@@ -51,9 +52,7 @@ export default function DomesticToursSection() {
   const [items, setItems] = useState<FlashDealItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [canScrollLeft, setCanScrollLeft] = useState(false);
-  const [canScrollRight, setCanScrollRight] = useState(false);
-  const sliderRef = useRef<HTMLDivElement | null>(null);
+  const { sliderRef, canScrollLeft, canScrollRight, scroll } = useHorizontalTourSlider(items.length, !loading);
 
   useEffect(() => {
     let active = true;
@@ -90,41 +89,11 @@ export default function DomesticToursSection() {
     };
   }, []);
 
-  useEffect(() => {
-    const element = sliderRef.current;
-    if (!element) return;
-    const update = () => {
-      const maxScroll = element.scrollWidth - element.clientWidth;
-      setCanScrollLeft(element.scrollLeft > 4);
-      setCanScrollRight(element.scrollLeft < maxScroll - 4);
-    };
-    update();
-    element.addEventListener("scroll", update, { passive: true });
-    window.addEventListener("resize", update);
-    const timeout = window.setTimeout(update, 100);
-    return () => {
-      element.removeEventListener("scroll", update);
-      window.removeEventListener("resize", update);
-      window.clearTimeout(timeout);
-    };
-  }, [items, loading]);
-
-  const scroll = (direction: "left" | "right") => {
-    const element = sliderRef.current;
-    if (!element) return;
-    const card = element.querySelector<HTMLElement>("article");
-    const amount = (card?.getBoundingClientRect().width || 400) + 16;
-    element.scrollBy({
-      left: direction === "left" ? -amount : amount,
-      behavior: "smooth",
-    });
-  };
-
   return (
-    <section className="relative overflow-hidden bg-[#dce8fb] px-4 pt-10 pb-2 sm:px-6 sm:pt-12 sm:pb-2.5 lg:px-20 lg:pb-2.5">
+    <section className="relative overflow-hidden bg-[#dce8fb] px-4 pt-10 pb-2 sm:px-6 sm:pt-12 sm:pb-2.5 lg:px-8 xl:px-20 lg:pb-2.5">
       <div className="pointer-events-none absolute -right-20 -top-24 h-72 w-72 rounded-full bg-sky-200/30 blur-3xl" />
       <div className="relative mx-auto max-w-[1280px]">
-        <div className="mb-7 flex items-end justify-between gap-4">
+        <div className="mb-5 flex items-end justify-between gap-3 sm:mb-7">
           <div>
             <p className="mb-2 flex items-center gap-2 text-xs font-extrabold uppercase tracking-[2px] text-sky-700 sm:text-sm">
               <Compass className="h-4 w-4" /> Khám phá Việt Nam
@@ -137,7 +106,7 @@ export default function DomesticToursSection() {
               khắp Việt Nam.
             </p>
           </div>
-          <div className="hidden shrink-0 items-center gap-3 md:flex">
+          <div className="hidden shrink-0 items-center gap-3 sm:flex">
             <button
               type="button"
               onClick={() => scroll("left")}
@@ -160,7 +129,7 @@ export default function DomesticToursSection() {
         </div>
 
         {loading ? (
-          <div className="grid auto-cols-[100%] grid-flow-col grid-rows-2 gap-4 overflow-hidden sm:auto-cols-[560px]">
+          <div className="home-tour-slider overflow-hidden">
             {Array.from({ length: 8 }).map((_, index) => (
               <DomesticTourCardSkeleton key={index} />
             ))}
@@ -176,7 +145,7 @@ export default function DomesticToursSection() {
         ) : (
           <div
             ref={sliderRef}
-            className="grid auto-cols-[100%] grid-flow-col grid-rows-2 gap-4 overflow-x-auto overflow-y-hidden scroll-smooth pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:auto-cols-[560px]"
+            className="tour-horizontal-slider home-tour-slider pb-3"
           >
             {items.map((item) => (
               <DomesticTourCard key={item.schedule_id} item={item} />
@@ -184,6 +153,7 @@ export default function DomesticToursSection() {
           </div>
         )}
 
+        <p className="mt-1 text-xs text-slate-500 lg:hidden">Vuốt ngang để xem thêm tour</p>
         <div className="mt-4 flex justify-center">
           <Link
             href="/tours?type=domestic"

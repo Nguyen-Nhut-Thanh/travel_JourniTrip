@@ -20,7 +20,7 @@ export class TourAiController {
   @Post("compare-tours")
   @HttpCode(200)
   async compareTours(@Body() body: TourCompareDto) {
-    return this.compareService.compare(body.tourIds);
+    return this.compareService.compare(body.tourIds, body.includeAnalysis);
   }
 
   @Post("recommendations")

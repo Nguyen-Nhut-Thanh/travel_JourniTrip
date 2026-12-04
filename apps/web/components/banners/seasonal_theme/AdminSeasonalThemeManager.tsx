@@ -25,6 +25,7 @@ import {
 import { useToast } from "@/lib/notifications/useToast";
 import { SeasonalParticles } from "@/components/banners/seasonal_theme/UserSeasonalParticles";
 import { SEASONS_DATA } from "@/lib/banners/client/seasonalConstants";
+import { AdminSeasonalShowcaseManager } from "@/components/banners/seasonal_showcase/AdminSeasonalShowcaseManager";
 
 const SEASON_OPTIONS: {
   id: SeasonMode;
@@ -168,6 +169,7 @@ export function SeasonalThemeManager() {
 
   return (
     <div className="space-y-3.5">
+      <AdminSeasonalShowcaseManager />
       {/* Title & Save Bar */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3.5 rounded-[14px] border border-[#e1edfc] bg-gradient-to-r from-blue-50/60 via-sky-50/40 to-indigo-50/50 p-4 sm:p-4.5 shadow-2xs">
         <div className="flex items-center gap-3">

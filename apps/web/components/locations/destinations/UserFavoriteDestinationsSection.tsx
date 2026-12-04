@@ -58,18 +58,23 @@ export default function FavoriteDestinationsSection() {
 
   // Update indicator position when active tab changes
   useEffect(() => {
-    if (!tabsRef.current || !activeRegionKey) return;
-
-    const activeTabElement = tabsRef.current.querySelector(
-      `[data-key="${activeRegionKey}"]`,
-    ) as HTMLElement;
-
-    if (activeTabElement) {
-      setIndicatorStyle({
-        left: activeTabElement.offsetLeft,
-        width: activeTabElement.offsetWidth,
-      });
-    }
+    const tabs = tabsRef.current;
+    if (!tabs || !activeRegionKey) return;
+    const update = () => {
+      const activeTabElement = tabs.querySelector<HTMLElement>(`[data-key="${activeRegionKey}"]`);
+      if (!activeTabElement) return;
+      const left = activeTabElement.offsetLeft;
+      const width = activeTabElement.offsetWidth;
+      setIndicatorStyle(previous => previous.left === left && previous.width === width ? previous : { left, width });
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(tabs);
+    window.addEventListener("resize", update);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", update);
+    };
   }, [activeRegionKey, regions]);
 
   const activeRegion = useMemo(() => {
@@ -77,9 +82,9 @@ export default function FavoriteDestinationsSection() {
   }, [regions, activeRegionKey]);
 
   return (
-    <section id="favorite-destinations" className="scroll-mt-24 bg-white px-4 py-16 sm:px-6 lg:px-16">
+    <section id="favorite-destinations" className="scroll-mt-24 bg-white px-4 py-10 sm:px-6 sm:py-14 lg:px-8 xl:px-16">
       <div className="mb-10 space-y-3 text-center">
-        <h2 className="text-3xl font-bold uppercase tracking-wide text-[#1a2b48]">
+        <h2 className="text-2xl font-bold uppercase sm:text-3xl tracking-wide text-[#1a2b48]">
           Điểm Đến Yêu Thích
         </h2>
         <p className="mx-auto max-w-2xl text-sm text-gray-500">
@@ -88,10 +93,10 @@ export default function FavoriteDestinationsSection() {
         </p>
       </div>
 
-      <div className="relative mb-12 flex justify-center border-b border-gray-100">
+      <div className="relative mb-7 flex justify-center sm:mb-10 border-b border-gray-100">
         <div
           ref={tabsRef}
-          className="relative flex flex-wrap justify-center gap-4 md:gap-8"
+          className="no-scrollbar relative flex max-w-full gap-5 overflow-x-auto overscroll-x-contain sm:gap-8"
         >
           {regions.map((region) => {
             const isActive = region.key === activeRegionKey;
@@ -101,8 +106,9 @@ export default function FavoriteDestinationsSection() {
                 key={region.key}
                 data-key={region.key}
                 type="button"
+                aria-pressed={isActive}
                 onClick={() => setActiveRegionKey(region.key)}
-                className={`relative pb-4 text-sm font-bold uppercase tracking-wider transition-colors duration-300 outline-none ${
+                className={`relative min-h-11 shrink-0 pb-3 text-xs sm:text-sm font-bold uppercase tracking-wider transition-colors duration-300 focus-visible:outline-2 focus-visible:outline-blue-600 ${
                   isActive ? "text-blue-600" : "text-gray-400 hover:text-gray-700"
                 }`}
               >
@@ -125,7 +131,7 @@ export default function FavoriteDestinationsSection() {
       {loading ? (
         <DestinationGridSkeleton />
       ) : activeRegion && activeRegion.items && activeRegion.items.length > 0 ? (
-        <div className="max-w-6xl mx-auto grid grid-cols-1 auto-rows-[250px] gap-2 md:grid-cols-9 md:auto-rows-[85px]">
+        <div className="max-w-6xl mx-auto grid grid-cols-2 auto-rows-[160px] gap-3 sm:grid-cols-3 sm:auto-rows-[190px] xl:grid-cols-9 xl:auto-rows-[85px] xl:gap-2">
           {activeRegion.items.map((item, index) => (
             <DestinationCard
               key={item.location_id}

@@ -25,12 +25,12 @@ export default function HeroBanner({ banners }: HeroBannerProps) {
 
   if (!totalItems) {
     return (
-      <section className="relative min-h-[700px] w-full overflow-hidden bg-[#111]">
-        <div className="flex min-h-[700px] items-center justify-center px-6 text-center text-white">
+      <section className="relative min-h-[520px] w-full overflow-hidden bg-slate-900 sm:min-h-[600px] lg:min-h-[700px]">
+        <div className="flex min-h-[520px] items-center justify-center px-6 text-center text-white sm:min-h-[600px] lg:min-h-[700px]">
           <div>
-            <h2 className="text-3xl font-bold">Chưa có banner</h2>
+            <h1 className="text-3xl font-bold">Khám phá hành trình tiếp theo</h1>
             <p className="mt-3 text-sm text-white/70">
-              Hãy thêm dữ liệu vào bảng banners để hiển thị banner trang chủ.
+              Tìm tour phù hợp và cùng JourniTrip khám phá những điểm đến mới.
             </p>
           </div>
         </div>
@@ -40,7 +40,7 @@ export default function HeroBanner({ banners }: HeroBannerProps) {
 
   return (
     <>
-      <section className="hero-section relative min-h-[700px] w-full overflow-hidden bg-[#111]">
+      <section className="hero-section relative min-h-[520px] w-full overflow-hidden bg-[#111] sm:min-h-[600px] lg:min-h-[700px]" aria-label="Hành trình nổi bật">
         <div
           ref={slideContainerRef}
           className="slide absolute inset-0"
@@ -52,35 +52,36 @@ export default function HeroBanner({ banners }: HeroBannerProps) {
 
         <div
           key={animateKey}
-          className="animate-hero-content absolute left-[52px] top-1/2 z-[15] w-[min(420px,42vw)] -translate-y-1/2 text-white max-[991px]:left-6 max-[991px]:top-[110px] max-[991px]:w-[90%] max-[991px]:translate-y-0"
+          className="animate-hero-content absolute inset-x-4 bottom-32 top-24 z-[15] flex flex-col justify-center text-white sm:inset-x-6 sm:top-28 sm:max-w-xl lg:bottom-auto lg:left-[52px] lg:right-auto lg:top-1/2 lg:w-[min(420px,42vw)] lg:-translate-y-1/2"
         >
-          <div className="hero-meta mb-2 text-[18px] font-medium text-[rgba(255,255,255,0.9)]">
+          <div className="hero-meta mb-2 text-sm font-medium text-white/90 sm:text-lg">
             {activeBanner?.location_name || ""}
           </div>
 
-          <h1 className="hero-title mb-5 text-[clamp(44px,5vw,76px)] font-extrabold capitalize leading-[0.95] drop-shadow-[0_8px_24px_rgba(0,0,0,0.25)]">
+          <h1 className="hero-title mb-4 line-clamp-3 text-[clamp(32px,8vw,48px)] font-extrabold capitalize leading-[1.1] drop-shadow-[0_8px_24px_rgba(0,0,0,0.25)] sm:text-5xl lg:mb-5 lg:text-[clamp(44px,5vw,76px)] lg:leading-[0.95]">
             {activeBanner?.header || ""}
           </h1>
 
-          <p className="hero-desc mb-6 max-w-[360px] text-[14px] leading-[1.75] text-[rgba(255,255,255,0.75)]">
+          <p className="hero-desc mb-5 line-clamp-3 max-w-md text-sm leading-6 text-white/85 lg:mb-6 lg:max-w-[360px]">
             {activeBanner?.description || ""}
           </p>
 
           <a
             href={activeBanner?.link_to || "#"}
-            className="hero-action inline-flex items-center gap-[10px] rounded-full border border-[rgba(255,255,255,0.22)] bg-[rgba(0,0,0,0.28)] px-[18px] py-[11px] text-[12px] font-semibold uppercase text-white no-underline backdrop-blur-[8px] transition duration-200 ease-in-out hover:-translate-y-[1px] hover:bg-[rgba(255,255,255,0.14)]"
+            className="hero-action inline-flex min-h-11 w-fit shrink-0 items-center gap-2.5 rounded-full border border-white/30 bg-black/30 px-5 py-3 text-xs font-semibold uppercase text-white no-underline transition hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
           >
-            Discover Location
+            Khám phá điểm đến
           </a>
         </div>
 
-        <div className="absolute bottom-12 left-[calc(50%+10px)] z-20 flex w-[min(42vw,520px)] -translate-x-1/2 items-center gap-[18px] max-[991px]:bottom-[55px] max-[991px]:left-6 max-[991px]:right-[90px] max-[991px]:w-auto max-[991px]:translate-x-0 max-[640px]:right-[70px] max-[640px]:gap-3">
+        <div className="absolute bottom-14 left-4 right-24 z-20 flex items-center gap-3 sm:left-6 sm:right-28 lg:bottom-12 lg:left-[calc(50%+10px)] lg:right-auto lg:w-[min(42vw,520px)] lg:-translate-x-1/2 lg:gap-[18px]">
           <div className="flex gap-[10px]">
             <button
               type="button"
               onClick={handlePrevSlide}
-              className="grid h-[42px] w-[42px] place-items-center rounded-full border border-[rgba(255,255,255,0.28)] bg-[rgba(0,0,0,0.25)] text-[18px] text-white backdrop-blur-[8px] transition duration-200 ease-in-out hover:bg-[rgba(255,255,255,0.18)]"
-              aria-label="Previous banner"
+              className="grid h-11 w-11 place-items-center rounded-full border border-white/30 bg-black/30 text-lg text-white transition hover:bg-white/20 disabled:opacity-40"
+              disabled={totalItems < 2}
+              aria-label="Banner trước"
             >
               <ChevronLeft size={18} />
             </button>
@@ -88,8 +89,9 @@ export default function HeroBanner({ banners }: HeroBannerProps) {
             <button
               type="button"
               onClick={handleNextSlide}
-              className="grid h-[42px] w-[42px] place-items-center rounded-full border border-[rgba(255,255,255,0.28)] bg-[rgba(0,0,0,0.25)] text-[18px] text-white backdrop-blur-[8px] transition duration-200 ease-in-out hover:bg-[rgba(255,255,255,0.18)]"
-              aria-label="Next banner"
+              className="grid h-11 w-11 place-items-center rounded-full border border-white/30 bg-black/30 text-lg text-white transition hover:bg-white/20 disabled:opacity-40"
+              disabled={totalItems < 2}
+              aria-label="Banner tiếp theo"
             >
               <ChevronRight size={18} />
             </button>
@@ -103,7 +105,7 @@ export default function HeroBanner({ banners }: HeroBannerProps) {
           </div>
         </div>
 
-        <div className="absolute bottom-[38px] right-[42px] z-20 text-[36px] font-bold leading-none text-white max-[640px]:bottom-[60px] max-[640px]:text-[24px]">
+        <div className="absolute bottom-16 right-4 z-20 text-2xl font-bold leading-none text-white sm:right-6 lg:bottom-[38px] lg:right-[42px] lg:text-4xl">
           <span>{currentIndex}</span>
           <small className="ml-1 text-[16px] font-medium opacity-75">
             / {totalItems}
