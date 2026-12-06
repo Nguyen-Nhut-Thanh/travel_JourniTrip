@@ -27,7 +27,8 @@ export default function AdminLayout({
 
   return (
     <AdminGuard>
-      <div className="flex h-screen overflow-hidden bg-blue-50 font-sans text-slate-900">
+      {/* Contain absolute screen-reader labels when expanded tables extend below the viewport. */}
+      <div className="relative flex h-screen overflow-hidden bg-blue-50 font-sans text-slate-900">
         {sidebarOpen && <button type="button" aria-label="Đóng menu" onClick={() => setSidebarOpen(false)} className="fixed inset-0 z-40 bg-slate-950/50 lg:hidden" />}
         <AdminSidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
 

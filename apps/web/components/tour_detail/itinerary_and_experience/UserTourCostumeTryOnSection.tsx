@@ -1,8 +1,9 @@
 "use client";
 
 import { submitVirtualTryOn } from "@/lib/tours/client/api";
+import { waitForTryOn } from "@/lib/tours/client/tryon-polling";
 import { Check, Download, Loader2, Shirt, Sparkles, Upload } from "lucide-react";
-import { useState, type ChangeEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
 import type { PublicTourDetail } from "shared";
 
 export function UserTourCostumeTryOnSection({ tour }: { tour: PublicTourDetail }) {
@@ -14,6 +15,58 @@ export function UserTourCostumeTryOnSection({ tour }: { tour: PublicTourDetail }
   const [resultImage, setResultImage] = useState<string>("");
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string>("");
+  const [progressMsg, setProgressMsg] = useState("");
+  const [pendingJobId, setPendingJobId] = useState<string | null>(null);
+  const activeRequest = useRef<AbortController | null>(null);
+  const storageKey = `tryon-job:${tour.tour_id}`;
+
+  const clearPending = useCallback(() => {
+    setPendingJobId(null);
+    try { sessionStorage.removeItem(storageKey); } catch { /* Storage may be disabled. */ }
+  }, [storageKey]);
+
+  const watchJob = useCallback(async (jobId: string, controller: AbortController) => {
+    try {
+      const job = await waitForTryOn(jobId, controller.signal, (progress) => {
+        if (controller.signal.aborted) return;
+        setProgressMsg(progress.message);
+        setSelectedCostumeId(progress.costumeId);
+        if (progress.status === "failed") clearPending();
+      });
+      if (!controller.signal.aborted) {
+        setResultImage(job.resultImageUrl!);
+        clearPending();
+      }
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        setErrorMsg(error instanceof Error ? error.message : "Chưa lấy được kết quả thử đồ.");
+      }
+    } finally {
+      if (!controller.signal.aborted) {
+        setLoading(false);
+        activeRequest.current = null;
+      }
+    }
+  }, [clearPending]);
+
+  useEffect(() => {
+    let controller: AbortController | undefined;
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(storageKey) || "null");
+      if (saved && typeof saved.jobId === "string" && /^[A-Za-z0-9_-]{32,100}$/.test(saved.jobId)
+        && typeof saved.expiresAt === "number" && saved.expiresAt > Date.now()) {
+        controller = new AbortController();
+        activeRequest.current = controller;
+        setPendingJobId(saved.jobId);
+        setLoading(true);
+        setProgressMsg("Đang kiểm tra tác vụ thử đồ trước đó...");
+        void watchJob(saved.jobId, controller);
+      } else {
+        sessionStorage.removeItem(storageKey);
+      }
+    } catch { /* Storage may be disabled or invalid. */ }
+    return () => { controller?.abort(); activeRequest.current?.abort(); activeRequest.current = null; };
+  }, [storageKey, watchJob]);
 
   if (!tour.has_local_costume || costumes.length === 0) {
     return null;
@@ -41,27 +94,42 @@ export function UserTourCostumeTryOnSection({ tour }: { tour: PublicTourDetail }
   };
 
   const handleGenerate = async () => {
-    if (!activeCostume) return;
-    if (!userPhoto) {
+    if (activeRequest.current || !activeCostume) return;
+    if (!pendingJobId && !userPhoto) {
       setErrorMsg("Vui lòng tải lên 1 ảnh cá nhân trước khi tạo ảnh.");
       return;
     }
     setLoading(true);
     setErrorMsg("");
+    const controller = new AbortController();
+    activeRequest.current = controller;
+    if (pendingJobId) {
+      await watchJob(pendingJobId, controller);
+      return;
+    }
+    setResultImage("");
+    setProgressMsg("Đang gửi yêu cầu thử đồ...");
     try {
-      const res = await submitVirtualTryOn({
+      const job = await submitVirtualTryOn({
         userImage: userPhoto,
         costumeId: activeCostume.costume_id,
-      });
-      setResultImage(res.resultImageUrl);
+      }, controller.signal);
+      if (controller.signal.aborted) return;
+      setPendingJobId(job.jobId);
+      try { sessionStorage.setItem(storageKey, JSON.stringify({ jobId: job.jobId, expiresAt: job.expiresAt })); } catch { /* Optional resume. */ }
+      await watchJob(job.jobId, controller);
     } catch (err) {
+      if (controller.signal.aborted) return;
       setErrorMsg(
         err instanceof Error
           ? err.message
           : "Không thể tạo ảnh thử đồ lúc này, vui lòng thử lại sau.",
       );
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) {
+        setLoading(false);
+        activeRequest.current = null;
+      }
     }
   };
 
@@ -74,16 +142,12 @@ export function UserTourCostumeTryOnSection({ tour }: { tour: PublicTourDetail }
         <div>
           <h2 className="flex items-center gap-2 text-lg font-bold text-slate-900 sm:text-xl">
             <Shirt className="h-5 w-5 text-sky-600" />
-            Thử trang phục địa phương (AI Virtual Try-On)
+            Thử trang phục địa phương
           </h2>
           <p className="mt-1 text-sm text-slate-500">
             Chọn một bộ trang phục bên dưới, tải ảnh cá nhân để xem trước khi đặt thuê cùng tour.
           </p>
         </div>
-        <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-3 py-1 text-xs font-semibold text-sky-700">
-          <Sparkles className="h-3.5 w-3.5" />
-          CatVTON + GPT-4K
-        </span>
       </div>
 
       {/* Costume picker */}
@@ -94,6 +158,7 @@ export function UserTourCostumeTryOnSection({ tour }: { tour: PublicTourDetail }
             <button
               key={costume.costume_id}
               type="button"
+              disabled={loading || !!pendingJobId}
               onClick={() => {
                 setSelectedCostumeId(costume.costume_id);
                 setResultImage("");
@@ -172,6 +237,7 @@ export function UserTourCostumeTryOnSection({ tour }: { tour: PublicTourDetail }
                 type="file"
                 accept="image/png,image/jpeg,image/webp"
                 onChange={handleFileChange}
+                disabled={loading || !!pendingJobId}
                 className="hidden"
               />
             </label>
@@ -185,22 +251,27 @@ export function UserTourCostumeTryOnSection({ tour }: { tour: PublicTourDetail }
 
           <button
             type="button"
-            disabled={loading || !userPhoto || !activeCostume}
+            disabled={loading || (!pendingJobId && !userPhoto) || !activeCostume}
             onClick={handleGenerate}
             className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-sky-600 px-4 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-sky-700 disabled:cursor-not-allowed disabled:bg-slate-300"
           >
             {loading ? (
               <>
                 <Loader2 className="h-4 w-4 animate-spin" />
-                Đang ghép trang phục & tinh chỉnh ảnh...
+                Đang xử lý ảnh...
               </>
             ) : (
               <>
                 <Sparkles className="h-4 w-4" />
-                Tạo ảnh thử đồ ({activeCostume?.name})
+                {pendingJobId ? "Tiếp tục kiểm tra kết quả" : `Tạo ảnh thử đồ (${activeCostume?.name})`}
               </>
             )}
           </button>
+          {pendingJobId && !loading && (
+            <button type="button" onClick={() => { clearPending(); setErrorMsg(""); }} className="text-xs text-slate-500 underline">
+              Bỏ theo dõi để tạo yêu cầu khác
+            </button>
+          )}
         </div>
 
         <div className="flex flex-col">
@@ -223,8 +294,11 @@ export function UserTourCostumeTryOnSection({ tour }: { tour: PublicTourDetail }
             {loading ? (
               <div className="text-center">
                 <Loader2 className="mx-auto h-8 w-8 animate-spin text-sky-600" />
-                <p className="mt-2 text-xs font-medium text-slate-600">
-                  Quá trình tạo ảnh có thể mất 30–60 giây...
+                <p role="status" aria-live="polite" className="mt-2 text-xs font-medium text-slate-600">
+                  {progressMsg || "Đang chờ xử lý ảnh..."}
+                </p>
+                <p className="mt-2 text-xs text-slate-500">
+                  Quá trình có thể mất vài phút. Tải lại trang vẫn tiếp tục kiểm tra kết quả.
                 </p>
               </div>
             ) : resultImage ? (
@@ -239,6 +313,12 @@ export function UserTourCostumeTryOnSection({ tour }: { tour: PublicTourDetail }
               </p>
             )}
           </div>
+          {!loading && resultImage && (
+            <p className="mt-2 text-xs leading-relaxed text-slate-500">
+              Hình ảnh do AI tạo chỉ mang tính minh họa, giúp bạn tham khảo khi chọn trang phục.
+              Kiểu dáng, màu sắc và độ vừa vặn thực tế có thể khác.
+            </p>
+          )}
         </div>
       </div>
     </section>

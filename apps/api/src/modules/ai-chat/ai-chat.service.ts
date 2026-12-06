@@ -15,6 +15,7 @@ import type { Party } from "../bookings/helpers/booking-tour-price";
 import { VouchersService } from "../vouchers/vouchers.service";
 import { AiChatDto } from "./ai-chat.dto";
 import { AiChatTours, vnd } from "./ai-chat-tours.service";
+import { parseVisionResponse, type VisionRecognizePayload } from "./vision-response";
 import { directIntent, isIndependentTourSearch, normalizeInterpretedIntent, parsePartyFromText, parseTourCategoryQuestion } from "./ai-chat-intent";
 import { parseTourRegionQuestion, TOUR_REGION_LABELS } from "./ai-chat-regions";
 import { parseDurationQuestion } from "./ai-chat-duration";
@@ -42,16 +43,6 @@ const ALLOWED_IMAGE_MIME = new Set([
 ]);
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 
-type VisionRecognizePayload = {
-  identified: boolean;
-  source: "resnet50" | "openai_vision" | "none";
-  class_key?: string | null;
-  landmark_name: string;
-  city_province: string;
-  aliases: string[];
-  description: string;
-  confidence: number;
-};
 
 @Injectable()
 export class AiChatService {
@@ -357,7 +348,7 @@ export class AiChatService {
 
     const vision = await this.recognizeImage(file);
     vision.city_province = canonicalVietnamProvince(vision.city_province) ?? vision.city_province;
-    if (!vision.identified || !vision.landmark_name) {
+    if (vision.accepted !== true || vision.status !== "recognized" || vision.identified !== true || !vision.landmark_name) {
       const fallbackMsg =
         vision.description ||
         "Mình chưa nhận diện được địa danh cụ thể trong bức ảnh này. Bạn thử gửi ảnh rõ hơn hoặc nhắn tên địa điểm muốn tìm tour nhé!";
@@ -393,7 +384,7 @@ export class AiChatService {
     });
 
     const headerParts = [
-      `📸 Đây là **${vision.landmark_name}**${vision.city_province ? ` (${vision.city_province})` : ""}.`,
+      `📸 Ảnh có vẻ là **${vision.landmark_name}**${vision.city_province ? ` (${vision.city_province})` : ""}.`,
       vision.description ? vision.description : "",
     ].filter(Boolean);
 
@@ -462,7 +453,7 @@ export class AiChatService {
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}`);
       }
-      return (await response.json()) as VisionRecognizePayload;
+      return parseVisionResponse(await response.json());
     } catch (error) {
       this.logger.warn(
         `AI vision recognition failed (${error instanceof Error ? error.message : "unknown error"})`,

@@ -27,21 +27,34 @@ export async function getPublicTourDetail(
   });
 }
 
+export type TryOnJob = {
+  jobId: string;
+  status: "queued" | "running" | "completed" | "failed";
+  stage: "queued" | "preparing" | "catvton" | "refining" | "completed" | "failed";
+  costumeId: number;
+  costumeName: string;
+  message: string;
+  expiresAt: number;
+  resultImageUrl: string | null;
+};
+
 export async function submitVirtualTryOn(payload: {
   userImage: string;
   costumeId: number;
   preserveBackground?: boolean;
   destinationBackdrop?: string;
-}): Promise<{
-  success: boolean;
-  resultImageUrl: string;
-  costumeId: number;
-  costumeName: string;
-  message: string;
-}> {
-  return publicFetch("/ai/virtual-tryon", {
+}, signal?: AbortSignal): Promise<TryOnJob> {
+  return publicFetch("/ai/virtual-tryon/jobs", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(20_000)]) : AbortSignal.timeout(20_000),
+  });
+}
+
+export function getVirtualTryOnJob(jobId: string, signal?: AbortSignal): Promise<TryOnJob> {
+  return publicFetch(`/ai/virtual-tryon/jobs/${encodeURIComponent(jobId)}`, {
+    cache: "no-store",
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(20_000)]) : AbortSignal.timeout(20_000),
   });
 }

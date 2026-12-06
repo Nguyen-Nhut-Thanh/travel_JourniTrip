@@ -1,3 +1,4 @@
+from typing import Literal
 from pydantic import BaseModel, Field
 
 
@@ -16,3 +17,17 @@ class TryOnGenerateResponse(BaseModel):
     result_image_url: str
     costume_id: int
     message: str = "Tạo ảnh thử đồ thành công!"
+
+
+TryOnStage = Literal["queued", "preparing", "catvton", "refining", "completed", "failed"]
+
+
+class TryOnJobResponse(BaseModel):
+    job_id: str
+    status: Literal["queued", "running", "completed", "failed"]
+    stage: TryOnStage
+    costume_id: int
+    costume_name: str
+    message: str
+    expires_at: float
+    result: TryOnGenerateResponse | None = None

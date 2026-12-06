@@ -1,11 +1,13 @@
 import base64
+import asyncio
 import logging
+from collections.abc import Callable
 import httpx
 
 from app.clients.openai_client import call_image_tryon_edit
 from app.config import settings
 from app.modules.virtual_tryon.prompts import build_tryon_refine_prompt
-from app.modules.virtual_tryon.schemas import TryOnGenerateRequest, TryOnGenerateResponse
+from app.modules.virtual_tryon.schemas import TryOnGenerateRequest, TryOnGenerateResponse, TryOnStage
 
 logger = logging.getLogger(__name__)
 
@@ -71,13 +73,37 @@ async def call_catvton_colab(
         "guidance_scale": "2.5",
     }
 
-    try:
-        async with httpx.AsyncClient(timeout=140.0) as client:
-            res = await client.post(f"{base_url}/try-on", data=data, files=files)
+    # Each HTTP request is short, even if inference takes several minutes.
+    # Do not retry POST or fall back to the old synchronous endpoint: that can
+    # duplicate expensive GPU work and reintroduce Cloudflare timeouts.
+    async with asyncio.timeout(settings.CATVTON_TIMEOUT_SECONDS):
+        async with httpx.AsyncClient(timeout=httpx.Timeout(30.0, connect=10.0)) as client:
+            res = await client.post(f"{base_url}/try-on/jobs", data=data, files=files)
+            if res.status_code in {404, 405}:
+                raise RuntimeError("Cần chạy lại notebook Colab mới có API tác vụ nền.")
             res.raise_for_status()
-            payload = res.json()
-    except Exception as e:
-        raise RuntimeError(f"Không kết nối được tới CatVTON Colab ({base_url}): {e}") from e
+            job_id = res.json().get("job_id")
+            if not isinstance(job_id, str) or not job_id or not all(c.isalnum() or c in "-_" for c in job_id):
+                raise RuntimeError("CatVTON không trả về mã tác vụ hợp lệ.")
+            while True:
+                await asyncio.sleep(3)
+                try:
+                    res = await client.get(f"{base_url}/try-on/jobs/{job_id}")
+                    res.raise_for_status()
+                except httpx.TransportError:
+                    # A failed status GET is safe to repeat; never re-submit inference.
+                    continue
+                except httpx.HTTPStatusError as error:
+                    if error.response.status_code == 429 or error.response.status_code >= 500:
+                        continue
+                    raise
+                payload = res.json()
+                if payload.get("status") == "completed":
+                    break
+                if payload.get("status") == "failed":
+                    raise RuntimeError("CatVTON không thể xử lý ảnh thử đồ.")
+                if payload.get("status") not in {"queued", "running"}:
+                    raise RuntimeError("CatVTON trả về trạng thái không hợp lệ.")
 
     image_b64 = payload.get("image_base64")
     if not image_b64:
@@ -86,11 +112,14 @@ async def call_catvton_colab(
     return image_b64, decode_data_url(image_b64)
 
 
-async def process_virtual_tryon(request: TryOnGenerateRequest) -> TryOnGenerateResponse:
+async def process_virtual_tryon(
+    request: TryOnGenerateRequest,
+    on_progress: Callable[[TryOnStage], None] | None = None,
+) -> TryOnGenerateResponse:
     """
     2-stage Virtual Try-On pipeline:
     1. Call CatVTON on Google Colab to place the costume onto the user's pose.
-    2. Refine the CatVTON draft using gpt-2.6-sunburst-4k with all 3 images
+    2. Refine the CatVTON draft using the configured GPT Image model with all 3 images
        (CatVTON draft + original person + original costume) for crisp face/hands/patterns.
     """
     user_bytes, user_mime = await fetch_image_bytes(request.user_image_url, request.user_image_base64)
@@ -101,6 +130,8 @@ async def process_virtual_tryon(request: TryOnGenerateRequest) -> TryOnGenerateR
     if not costume_bytes:
         raise ValueError("Không tải được ảnh trang phục để thử đồ.")
 
+    if on_progress:
+        on_progress("catvton")
     logger.info(
         "Stage 1 (CatVTON): costume_id=%d, cloth_type=%s",
         request.costume_id,
@@ -117,8 +148,13 @@ async def process_virtual_tryon(request: TryOnGenerateRequest) -> TryOnGenerateR
     final_image_url = catvton_data_url
     refine_note = ""
 
+    if request.use_gpt_refine and not settings.OPENAI_API_KEY.get_secret_value().strip():
+        refine_note = " (chỉ có kết quả CatVTON, chưa cấu hình bước tinh chỉnh)"
+
     if request.use_gpt_refine and settings.OPENAI_API_KEY.get_secret_value().strip():
         try:
+            if on_progress:
+                on_progress("refining")
             logger.info("Stage 2 (GPT Refine %s): costume_id=%d", settings.AI_TRYON_MODEL, request.costume_id)
             refine_prompt = build_tryon_refine_prompt(request.costume_name)
             final_image_url = await call_image_tryon_edit(
@@ -129,11 +165,12 @@ async def process_virtual_tryon(request: TryOnGenerateRequest) -> TryOnGenerateR
                 user_image_mime=user_mime,
                 costume_image_bytes=costume_bytes,
                 costume_image_mime=costume_mime,
-                timeout=90.0,
+                timeout=settings.OPENAI_TRYON_TIMEOUT_SECONDS,
             )
             refine_note = " (đã tinh chỉnh chi tiết)"
         except Exception as e:
             logger.warning("GPT refine failed, falling back to CatVTON output: %s", e)
+            refine_note = " (chỉ có kết quả CatVTON, bước tinh chỉnh AI tạm thời không khả dụng)"
 
     return TryOnGenerateResponse(
         success=True,

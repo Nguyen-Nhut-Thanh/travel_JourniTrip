@@ -7,6 +7,7 @@ import { resolve } from "node:path";
 config({ path: resolve(__dirname, "../../.env"), quiet: true });
 
 const nextConfig: NextConfig = {
+  devIndicators: false,
   distDir: process.env.NEXT_BUILD_DIR || ".next",
   transpilePackages: ["shared"],
   allowedDevOrigins: ["nhutthanh.id.vn", "www.nhutthanh.id.vn", "127.0.0.1"],

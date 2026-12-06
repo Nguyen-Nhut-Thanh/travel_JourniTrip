@@ -18,7 +18,9 @@ from app.modules.vision.landmark_model import (
     read_json,
 )
 
-DEFAULT_BUNDLE_DIR = Path(__file__).resolve().parents[3] / "models" / "resnet50-landmarks15-v2"
+from app.modules.vision.rejection import assess, gallery_scores, validate_policy
+from app.modules.vision.bundles import DEFAULT_BUNDLE_DIR, resolve_bundle
+
 
 
 class LandmarkPredictor:
@@ -26,7 +28,7 @@ class LandmarkPredictor:
 
     def __init__(self, bundle: Path | str | None = None, device: str = "auto", torch_threads: int = 4):
         torch.set_num_threads(torch_threads)
-        self.bundle = Path(bundle or DEFAULT_BUNDLE_DIR)
+        self.bundle = Path(bundle) if bundle is not None else resolve_bundle()
         if not self.bundle.exists():
             raise FileNotFoundError(f"Model bundle not found at {self.bundle}")
 
@@ -70,6 +72,11 @@ class LandmarkPredictor:
         if set(self.gallery_labels.tolist()) != set(range(len(self.classes))):
             raise ValueError("Gallery class coverage differs from model classes")
 
+        if not torch.isfinite(self.gallery).all() or not torch.allclose(self.gallery.norm(dim=1), torch.ones(len(self.gallery)), atol=1e-4):
+            raise ValueError("Gallery embeddings must be finite and normalized")
+        self.thresholds = read_json(self.bundle / "thresholds.json")
+        validate_policy(self.thresholds, self.classes, self.bundle)
+
     def predict(self, image: Image.Image) -> dict:
         tick = time.perf_counter()
         x = self.transform(image)[None].to(self.device)
@@ -86,15 +93,19 @@ class LandmarkPredictor:
                 }
                 for v, i in zip(values, indices)
             ]
-            matching = self.gallery[self.gallery_labels == int(indices[0])]
-            similarities = (matching @ normalized[0]).topk(min(3, len(matching))).values
+            similarities = gallery_scores(normalized, self.gallery, self.gallery_labels, len(self.classes))[0]
+            decision = assess(probabilities, similarities, self.classes, self.thresholds)
 
         return {
             "request_id": str(uuid.uuid4()),
             "model_version": self.version,
-            "prediction": candidates[0],
+            "status": decision["status"],
+            "accepted": decision["accepted"],
+            "prediction": candidates[0] if decision["accepted"] else None,
+            "rejection": decision,
+            "ood_validated": False,
             "candidates": candidates,
             "calibrated": bool(self.calibration["calibrated"]),
-            "gallery_similarity": float(similarities.mean()),
+            "gallery_similarity": decision["gallery_similarity"],
             "inference_ms": round((time.perf_counter() - tick) * 1000, 2),
         }

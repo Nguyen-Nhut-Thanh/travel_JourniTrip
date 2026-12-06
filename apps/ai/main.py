@@ -9,6 +9,7 @@ import uvicorn
 from app.api.routes import router
 from app.api.vision_routes import read_and_recognize
 from app.clients.openai_client import close_http_client
+from app.modules.virtual_tryon.jobs import tryon_jobs
 from app.config import settings
 from app.api.chatbot_internal_routes import router as chatbot_internal_router
 from app.core.internal import capacity, require_service_token
@@ -28,6 +29,7 @@ async def lifespan(_: FastAPI):
     except Exception as exc:
         logger.warning("Could not preload ResNet50 vision model: %s", exc)
     yield
+    await tryon_jobs.close()
     await close_index()
     await close_database()
     await close_http_client()

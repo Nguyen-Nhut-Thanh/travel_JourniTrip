@@ -121,3 +121,14 @@ JourniTrip/
 ├── package.json      # Quản lý dependencies và workspaces
 └── turbo.json        # Cấu hình Turborepo
 ```
+
+train mô hình
+cd D:\travel_v1
+
+# 1. Kiểm tra dataset
+npm run ai:dataset:check
+
+# 2. Train và chọn model mới khi hoàn tất
+npm run ai:train -- --activate
+
+npm run dev:ai

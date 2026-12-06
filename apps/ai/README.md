@@ -92,3 +92,89 @@ Test chatbot dùng dữ liệu giả và mock provider, không cần gọi API A
 ```
 
 Lệnh mặc định chỉ kiểm tra cấu trúc dữ liệu, không gọi provider. Thêm `--live` để gửi prompt và câu hỏi mẫu tới dịch vụ `OPENAI_BASE_URL` đã cấu hình; evaluator so sánh các trường quan trọng, giới hạn 2 request đồng thời và không truy cập database. `--prompt-file` cho phép đánh giá một bản prompt khác để so sánh. Kết quả kiểm thử cục bộ không thay thế kết quả đánh giá bằng mô hình thật.
+
+
+## Train lại mô hình nhận dạng địa điểm
+
+Dữ liệu đặt ở `dataset/` tại gốc repository, mỗi thư mục con là một `class_key`. Cấu hình tên hiển thị tại `apps/ai/training/landmarks.json` hiện có 20 địa điểm. Khi thêm địa điểm mới, thêm tên vào file này và tỉnh/thành, aliases vào `LANDMARK_CITY_MAP` trong `app/modules/vision/landmark_model.py` để chatbot tìm tour đúng khu vực.
+
+Chạy từ gốc repository:
+
+```powershell
+# Chỉ đọc, kiểm tra ảnh và cách chia dữ liệu; không train hoặc ghi model.
+npm run ai:dataset:check
+
+# Train, xuất bộ model mới; model đang phục vụ giữ nguyên.
+npm run ai:train
+
+# Train rồi chọn bộ model vừa xuất để AI nạp sau khi khởi động lại.
+npm run ai:train -- --activate
+
+# Tùy chỉnh cho CPU hoặc GPU (CUDA cần bản PyTorch hỗ trợ CUDA).
+npm run ai:train -- --device cpu --epochs 30 --fine-tune-epochs 10
+npm run ai:train -- --device cuda --batch-size 16 --activate
+
+# Chọn lại một bộ đã train, hoặc quay về bộ model cũ.
+npm run ai:train -- --activate-bundle apps/ai/models/runs/<ten-lan-train>
+npm run ai:train -- --activate-bundle apps/ai/models/resnet50-landmarks15-v2
+```
+
+Nếu chưa cài môi trường AI: `npm run setup --workspace=ai`. Lệnh train chạy cục bộ, không gọi OpenAI hay database. Mặc định tận dụng checkpoint hiện tại, giữ nguyên trọng số các lớp cũ và khởi tạo đầu phân loại cho lớp mới. Giai đoạn đầu chỉ train đầu phân loại bằng feature đã cache; giai đoạn sau fine-tune `layer4` và đầu phân loại. Chọn checkpoint theo macro F1 của validation, có early stopping. Mặc định tự chọn CUDA nếu PyTorch nhận GPU, nếu không dùng CPU.
+
+Có thể dùng `--initial-bundle <duong-dan>` để chỉ rõ checkpoint nguồn. `--init imagenet` train lại từ trọng số ImageNet, cần tải trọng số torchvision lần đầu nếu chưa cache; `--init random` chỉ dành cho kiểm tra pipeline. `--dataset`, `--classes`, `--output` nhận đường dẫn tuyệt đối hoặc tương đối từ gốc repo. `--output` phải là thư mục chưa tồn tại để không ghi đè lần train trước.
+
+Bộ chia đọc được JPEG/PNG/WebP, kiểm tra ảnh bằng cùng decoder với API, loại ảnh lỗi và gom ảnh trùng bằng SHA256/pHash trước khi chia. Những ảnh trùng nhưng khác nhãn bị loại cả nhóm. Với warm-start, giữ split và những ảnh đã loại trong manifest nguồn khi hash ảnh còn khớp, kể cả ảnh đổi tên; nhóm trùng có split nguồn mâu thuẫn bị loại để tránh rò dữ liệu. Ảnh có `_test_` hoặc trong thư mục `test/` được giữ làm test nếu không có split nguồn. Những ảnh chưa có split được chia cố định theo seed; mọi lớp phải có đủ ảnh độc lập cho train, validation, calibration và test. Dry-run in số lượng từng lớp và danh sách ảnh lỗi; manifest ghi chi tiết lý do loại từng ảnh.
+
+Mỗi lần train xuất riêng vào `apps/ai/models/runs/<thoi-gian>-<id>/`: checkpoint, classes, preprocessing, cấu hình train, manifest, history, gallery chỉ từ tập train, calibration chỉ từ tập calibration, thresholds chỉ từ validation và metrics chỉ trên test. Bundle được nạp và thử dự đoán bằng `LandmarkPredictor` trước khi ghi `complete.json`. `--activate` chỉ cập nhật `models/active_model.json` sau khi bộ model được kiểm tra thành công; khởi động lại dịch vụ AI để dùng model mới. Các lần train và lựa chọn model cục bộ được Git bỏ qua.
+
+`AI_VISION_BUNDLE` trong `.env` có thể chỉ định bundle riêng (đường dẫn tương đối từ gốc repo hoặc tuyệt đối), ưu tiên hơn `active_model.json`; để trống nếu muốn dùng model được chọn bằng lệnh activate. Nếu chưa chọn, AI dùng bundle 15 địa danh có sẵn. Checksum được kiểm tra cùng bộ, không chép riêng `best_model.pth` vào model cũ. Metrics là kết quả nhận dạng trong các lớp đã biết; chưa có bộ OOD độc lập nên vẫn giữ `ood_validated=false` và cơ chế fallback OpenAI hiện tại.
+
+Kiểm thử pipeline train/xuất/nạp/activate và nhận diện: `npm run test:vision --workspace=ai`. Kiểm thử train tự động dùng mô hình nhỏ để chạy nhanh; lệnh train thực tế luôn dùng ResNet50.
+
+### Xuất bảng và hình cho báo cáo
+
+Mã xuất báo cáo nằm ở [`model_reports/`](../../model_reports/README.md) tại gốc dự án. Chạy `npm run ai:report:setup` một lần để cài thư viện vẽ, sau đó `npm run ai:report` để xuất Precision, Recall, F1 từng lớp, Macro/Weighted avg, ma trận nhầm lẫn và đường cong huấn luyện. Kết quả gồm trang HTML, bảng CSV và ảnh PNG trong `model_reports/output/<tên-lần-train>/`. Công cụ đọc kết quả lưu của lần train hoàn tất mới nhất, không train lại và không gọi provider. Dùng `--bundle` để chọn chính xác một lần train.
+
+## Bộ lọc nhận diện ảnh (05/12/2026)
+
+ResNet chỉ chấp nhận khi confidence ≥0,80, chênh lệch top-1/top-2 ≥0,20, độ giống gallery đạt ngưỡng riêng từng lớp và lớp gallery khớp top-1. Ngưỡng `models/resnet50-landmarks15-v2/thresholds.json` được lấy từ bundle tương ứng trong dự án `D:\AI`, fit bằng 77 ảnh validation, chưa đánh giá OOD độc lập. Checksum kiểm tra checkpoint, gallery, mapping, calibration và manifest; phải phát hành chúng cùng phiên bản. Không tự giảm ngưỡng nếu bundle không hợp lệ.
+
+Ảnh bị ResNet từ chối được chuyển sang OpenAI Vision. Kết quả phải đúng schema, `identified` là boolean và khi nhận diện phải có tên cùng bằng chứng quan sát trong ảnh. Nội dung cảnh chung chung không đủ để đoán tên. Cơ chế này còn có thể sai; `ood_validated=false` ở cả hai nguồn.
+
+Phản hồi AI có `status=recognized|unknown|uncertain`, `accepted`, `identified`, `source`, `landmark_name`, `confidence`, `resnet_confidence`, `rejection_reasons` và top candidates để chẩn đoán. Chỉ `recognized` với `accepted=true` mới được dùng tìm tour. Khi từ chối: tên và aliases rỗng, source=none. Confidence của kết quả OpenAI hoặc ảnh chưa xác định là null; điểm ResNet được lưu riêng, không đại diện cho kết quả OpenAI. Backend kiểm tra kiểu và tính nhất quán của JSON trước khi sử dụng, không lấy candidates[0] thay kết quả bị từ chối.
+
+Giữ tuyến ảnh → NestJS `/ai/chat/image` → AI `/internal/vision/recognize`; frontend tiếp tục hiển thị phản hồi chatbot và không cần tự diễn giải ứng viên. Phần decode/inference chạy trong threadpool để tránh chặn event loop của chatbot. Khởi động lại AI và API sau khi cập nhật.
+
+Chạy kiểm thử bằng `npm run test:vision` từ gốc repo. Kiểm thử provider dùng mock, không phát sinh gọi API trả phí. Các ca kiểm tra gồm ảnh đồng nhất với model thật, ảnh địa điểm known khi dữ liệu nguồn còn trên máy, ảnh lạ có softmax cao, nhánh fallback, JSON sai kiểu, provider thiếu key/lỗi và việc backend không tìm tour khi bị từ chối.
+
+Số liệu bộ lọc tại dự án nguồn: chấp nhận 121/150 ảnh test, đúng 121 trong tập đó; từ chối 29 ảnh, gồm 21 ảnh vốn phân loại đúng. Đây là số liệu của ResNet kèm bộ lọc, không phải kết quả đo toàn bộ luồng OpenAI + tìm tour. Để đánh giá toàn luồng, cần bộ ảnh known và OOD độc lập (đặc biệt các cầu khác và cảnh không có địa danh), đo chấp nhận nhầm, coverage, thời gian và số lần gọi fallback. Không chỉnh ngưỡng theo OOD-test đã xem.
+
+
+## Thử trang phục ảo
+
+Luồng thử đồ chạy CatVTON trước, sau đó gửi cùng lúc ảnh CatVTON, ảnh người và ảnh trang phục tới `POST /images/edits`. `OPENAI_TRYON_MODEL` (hoặc `AI_TRYON_MODEL`) mặc định là `gpt-image-2.6-sunburst`; `OPENAI_TRYON_SIZE` (hoặc `AI_TRYON_SIZE`) mặc định `1024x1024`. Độ phân giải là cấu hình riêng, không thêm `-4k` vào tên model. Chọn kích thước được provider/model hỗ trợ.
+
+Cần cấu hình `CATVTON_API_URL`, `OPENAI_API_KEY` và `OPENAI_BASE_URL`. Nếu bước tinh chỉnh lỗi hoặc thiếu key, trả ảnh CatVTON và thông báo chưa tinh chỉnh; không tự tạo ảnh chỉ từ prompt hoặc bỏ bớt ảnh tham chiếu. Khởi động lại dịch vụ AI để nạp cấu hình mới.
+
+### Tác vụ nền và thời gian chờ
+
+Web gọi `POST /ai/virtual-tryon/jobs` (NestJS), nhận HTTP 202 với `jobId` rồi gọi `GET /ai/virtual-tryon/jobs/:jobId` mỗi 3 giây. Route cũ `POST /ai/virtual-tryon` cũng trả 202 theo contract tác vụ nền, không còn trả ảnh trực tiếp. Các trạng thái: `queued`, `running`, `completed`, `failed`; `stage` cho biết đang chuẩn bị ảnh, ghép trang phục hay tinh chỉnh. Chỉ phản hồi hoàn tất mới có `resultImageUrl`.
+
+NestJS chuyển tiếp sang FastAPI `POST /api/try-on/jobs` và `GET /api/try-on/jobs/{job_id}`, timeout từng HTTP request 15 giây. Các route thử đồ của FastAPI yêu cầu `AI_SERVICE_TOKEN` giống NestJS. Mã tác vụ là chuỗi ngẫu nhiên không thể liệt kê; với khách chưa đăng nhập, ai có mã này có thể lấy kết quả, vì vậy không chia sẻ mã. Phản hồi NestJS dùng `Cache-Control: no-store`.
+
+AI gọi Colab `POST /try-on/jobs` qua Cloudflare để nhận mã tác vụ, rồi hỏi trạng thái bằng các GET ngắn. Không tự gọi lại POST khi lỗi và không fallback sang `/try-on` đồng bộ. Notebook cũ chưa có endpoint mới sẽ không chạy được luồng này: **mở `JourniTrip_Virtual_Try_On.ipynb`, chạy lại Mục 7 rồi dừng/khởi động lại server và tunnel ở Mục 8**, cập nhật `CATVTON_API_URL` nếu URL đổi. Mã server độc lập tại `apps/ai/colab/catvton_server.py` được nhúng nguyên văn trong cell Mục 7. Khi sửa phải cập nhật cả hai, test kiểm tra chúng giống nhau. Colab chạy inference trên một worker thread, xử lý từng tác vụ một, nên GPU bận không chặn endpoint hỏi trạng thái.
+
+| Cấu hình | Mặc định | Phạm vi |
+| --- | --- | --- |
+| `TRYON_JOB_TIMEOUT_SECONDS` | 600 | Tổng thời gian tác vụ AI, gồm thời gian chờ hàng đợi |
+| `CATVTON_TIMEOUT_SECONDS` | 300 | Tổng thời gian gửi và đợi tác vụ CatVTON |
+| `OPENAI_TRYON_TIMEOUT_SECONDS` | 240 | Timeout mạng khi tinh chỉnh ảnh; tổng tác vụ vẫn bị giới hạn 600 giây |
+| `TRYON_MAX_CONCURRENT_JOBS` | 2 | Tác vụ AI xử lý đồng thời mỗi process |
+| `TRYON_MAX_JOBS` | 16 | Số tác vụ đang chờ/chạy và kết quả giữ trong bộ nhớ |
+| `TRYON_JOB_TTL_SECONDS` | 1800 | Thời gian giữ kết quả sau khi xong; có thể loại kết quả cũ sớm hơn khi đầy |
+
+Web lưu riêng mã tác vụ và hạn lưu trong `sessionStorage`, không lưu ảnh gốc tại đây. Tải lại cùng tab sẽ tiếp tục hỏi tác vụ cũ. Rời trang ngừng polling, tác vụ server tiếp tục. Lỗi mạng GET được thử lại tối đa 5 lần liên tiếp; có thể bấm tiếp tục kiểm tra mà không tạo lại ảnh. Khi quá hạn hoặc bị mất tác vụ, bỏ theo dõi để tạo yêu cầu khác. Không tự gửi lại POST khi không rõ kết quả tiếp nhận.
+
+**Giới hạn triển khai:** hàng đợi và kết quả hiện ở RAM của FastAPI/Colab, chạy một process cho mỗi dịch vụ (không tăng `uvicorn --workers`). Tác vụ mất khi server/Colab khởi động lại, không bền vững qua restart và không chia sẻ giữa replica. Colab giữ tối đa 8 tác vụ/kết quả, một GPU worker; việc huỷ chờ phía AI không cưỡng chế dừng một lượt GPU đã chạy. Khi cần nhiều replica hoặc phục hồi qua restart, chuyển hàng đợi/kết quả sang kho dùng chung và worker riêng. Log lịch sử ở NestJS được cập nhật khi client lấy trạng thái cuối; nếu client không quay lại thì log có thể còn pending.
+
+Khởi động lại AI/API/web sau cập nhật. Kiểm thử không gọi provider hoặc GPU thật: chạy `npm run test:tryon` từ gốc. Trên Windows trong sandbox, event loop asyncio cần quyền loopback nội bộ để chạy các test tác vụ nền.

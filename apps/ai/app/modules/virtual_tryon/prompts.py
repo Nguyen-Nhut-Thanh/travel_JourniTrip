@@ -1,5 +1,5 @@
 """
-Prompts for refining CatVTON virtual try-on outputs with gpt-2.6-sunburst-4k.
+Prompts for refining CatVTON virtual try-on outputs with the configured GPT Image model.
 """
 
 

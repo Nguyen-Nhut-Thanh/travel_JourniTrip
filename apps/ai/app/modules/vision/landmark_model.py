@@ -24,6 +24,11 @@ MAX_IMAGE_PIXELS = 25_000_000
 MIN_SHORT_EDGE = 64
 
 LANDMARK_CITY_MAP: dict[str, dict[str, object]] = {
+    "cao_dai_temple": {"city_province": "Tây Ninh", "aliases": ["Tòa Thánh Tây Ninh", "Tòa Thánh Cao Đài"]},
+    "crazy_house": {"city_province": "Đà Lạt", "aliases": ["Biệt thự Hằng Nga", "Crazy House"]},
+    "dalat_railway_station": {"city_province": "Đà Lạt", "aliases": ["Ga Đà Lạt"]},
+    "lam_vien_square": {"city_province": "Đà Lạt", "aliases": ["Quảng trường Lâm Viên"]},
+    "world_coffee_museum": {"city_province": "Đắk Lắk", "aliases": ["Bảo tàng Thế giới Cà phê", "Buôn Ma Thuột"]},
     "ben_thanh_market": {"city_province": "Hồ Chí Minh", "aliases": ["Chợ Bến Thành", "Bến Thành"]},
     "dragon_bridge": {"city_province": "Đà Nẵng", "aliases": ["Cầu Rồng"]},
     "golden_bridge": {"city_province": "Đà Nẵng", "aliases": ["Cầu Vàng", "Bà Nà Hills", "Bà Nà"]},

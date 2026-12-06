@@ -110,85 +110,45 @@ async def call_image_tryon_edit(
     catvton_image_mime: str = "image/png",
     timeout: float = 90.0
 ) -> str:
-    """
-    Call OpenAI Image API (e.g. gpt-image-1) via /images/edits.
-    When CatVTON draft + user photo + costume photo are all provided, sends them
-    together as multipart `image[]` so the model can refine details from all 3 references.
-    """
-    headers = {
-        "Authorization": f"Bearer {api_key()}",
-    }
+    """Edit reference images together; never replace a failed edit with text-only generation."""
+    images_to_send: list[tuple[str, tuple[str, bytes, str]]] = []
+    for name, content, mime in (
+        ("catvton_draft", catvton_image_bytes, catvton_image_mime),
+        ("user_photo", user_image_bytes, user_image_mime),
+        ("costume_photo", costume_image_bytes, costume_image_mime),
+    ):
+        if content:
+            extension = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}.get(mime, "png")
+            images_to_send.append(("image[]", (f"{name}.{extension}", content, mime)))
+    if not images_to_send:
+        raise ValueError("Virtual try-on editing requires reference images")
 
-    url_edits = f"{settings.OPENAI_BASE_URL}/images/edits"
     data = {
         "model": settings.AI_TRYON_MODEL,
         "prompt": prompt,
         "n": "1",
-        "size": "1024x1024",
+        "size": settings.AI_TRYON_SIZE,
+        "output_format": "png",
     }
-
-    images_to_send: list[tuple[str, tuple[str, bytes, str]]] = []
-    if catvton_image_bytes:
-        images_to_send.append(("image[]", ("catvton_draft.png", catvton_image_bytes, catvton_image_mime)))
-    if user_image_bytes:
-        images_to_send.append(("image[]", ("user_photo.jpg", user_image_bytes, user_image_mime)))
-    if costume_image_bytes:
-        images_to_send.append(("image[]", ("costume_photo.png", costume_image_bytes, costume_image_mime)))
-
-    if images_to_send:
-        try:
-            async with httpx.AsyncClient(timeout=timeout) as client:
-                # If only 1 image, send as "image" for maximum compatibility; otherwise "image[]"
-                files_payload = (
-                    {"image": images_to_send[0][1]}
-                    if len(images_to_send) == 1
-                    else images_to_send
-                )
-                res = await client.post(url_edits, headers=headers, data=data, files=files_payload)
-                if res.status_code != 200 and len(images_to_send) > 1:
-                    logger.warning(
-                        "Multi-image /images/edits returned HTTP %s (%s). Retrying with single CatVTON/user image.",
-                        res.status_code,
-                        res.text[:200],
-                    )
-                    fallback_img = catvton_image_bytes or user_image_bytes
-                    fallback_mime = catvton_image_mime if catvton_image_bytes else user_image_mime
-                    res = await client.post(
-                        url_edits,
-                        headers=headers,
-                        data=data,
-                        files={"image": ("input.png", fallback_img, fallback_mime)},
-                    )
-                if res.status_code == 200:
-                    resp_json = res.json()
-                    item = resp_json.get("data", [{}])[0]
-                    if item.get("url"):
-                        return item["url"]
-                    if item.get("b64_json"):
-                        return f"data:image/png;base64,{item['b64_json']}"
-                else:
-                    logger.warning("Call to /images/edits returned HTTP %s: %s", res.status_code, res.text[:300])
-        except Exception as e:
-            logger.warning("Call to /images/edits failed: %s. Trying /images/generations fallback.", e)
-
-    # Fallback to /images/generations
-    url_gen = f"{settings.OPENAI_BASE_URL}/images/generations"
-    headers["Content-Type"] = "application/json"
-    json_payload = {
-        "model": settings.AI_TRYON_MODEL,
-        "prompt": prompt,
-        "n": 1,
-        "size": "1024x1024",
-    }
-    async with httpx.AsyncClient(timeout=timeout) as client:
-        res = await client.post(url_gen, headers=headers, json=json_payload)
+    files_payload = {"image": images_to_send[0][1]} if len(images_to_send) == 1 else images_to_send
+    try:
+        res = await http_client().post(
+            f"{base_url()}/images/edits",
+            headers={"Authorization": f"Bearer {api_key()}"},
+            data=data,
+            files=files_payload,
+            timeout=timeout,
+        )
         res.raise_for_status()
-        resp_json = res.json()
-        item = resp_json.get("data", [{}])[0]
-        if item.get("url"):
-            return item["url"]
-        if item.get("b64_json"):
+        item = res.json()["data"][0]
+        if not isinstance(item, dict):
+            raise ValueError("Invalid edited image")
+        if isinstance(item.get("b64_json"), str) and item["b64_json"].strip():
             return f"data:image/png;base64,{item['b64_json']}"
-        raise OpenAIInvocationError(res.status_code)
-
-
+        if isinstance(item.get("url"), str) and item["url"].strip():
+            return item["url"]
+        raise ValueError("Missing edited image")
+    except httpx.HTTPStatusError as error:
+        raise OpenAIInvocationError(error.response.status_code) from None
+    except (httpx.RequestError, ValueError, KeyError, IndexError, TypeError):
+        raise OpenAIInvocationError(None) from None

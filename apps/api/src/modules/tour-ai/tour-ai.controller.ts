@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, ParseIntPipe, Post, Req, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, Header, HttpCode, Param, ParseIntPipe, Post, Req, UseGuards } from "@nestjs/common";
 import type { Request } from "express";
 import type { AuthenticatedUser } from "../../common/auth/authenticated-request";
 import { OptionalJwtAuthGuard } from "../auth/optional-jwt.guard";
@@ -38,13 +38,20 @@ export class TourAiController {
     return this.tryonService.getCostumesByTour(tourId);
   }
 
-  @Post("virtual-tryon")
-  @HttpCode(200)
+  @Post(["virtual-tryon", "virtual-tryon/jobs"])
+  @HttpCode(202)
+  @Header("Cache-Control", "no-store")
   @UseGuards(OptionalJwtAuthGuard)
   async virtualTryOn(
     @Body() body: VirtualTryOnDto,
     @Req() request: Request & { user?: AuthenticatedUser },
   ) {
-    return this.tryonService.processTryOn(body, request.user?.accountId);
+    return this.tryonService.createTryOnJob(body, request.user?.accountId);
+  }
+
+  @Get("virtual-tryon/jobs/:jobId")
+  @Header("Cache-Control", "no-store")
+  async getVirtualTryOnJob(@Param("jobId") jobId: string) {
+    return this.tryonService.getTryOnJob(jobId);
   }
 }

@@ -3,11 +3,15 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "duplicates:vision": "node run.mjs duplicates:vision",
+    "train:vision": "node run.mjs train:vision",
+    "test:tryon": "node run.mjs test:tryon",
     "setup": "node run.mjs setup",
     "dev": "node run.mjs dev",
     "start": "node run.mjs start",
     "index": "node run.mjs index",
     "test": "node run.mjs test",
+    "test:vision": "node run.mjs test:vision",
     "test:chatbot": "node run.mjs test:chatbot",
     "test:comparison": "node run.mjs test:comparison"
   }

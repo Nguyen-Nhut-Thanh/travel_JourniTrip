@@ -1,5 +1,58 @@
 {
-  "enabled": false,
+  "enabled": true,
+  "method": "confidence_margin_gallery_v1",
   "ood_validated": false,
-  "reason": "No independently labelled OOD development/test set. Demo performs forced-choice classification only."
+  "min_confidence": 0.8,
+  "min_margin": 0.2,
+  "gallery_top_k": 3,
+  "require_gallery_agreement": true,
+  "min_gallery_similarity": {
+    "ben_thanh_market": 0.7343938159942627,
+    "dragon_bridge": 0.6224012184143066,
+    "golden_bridge": 0.7300869035720825,
+    "hanoi_opera_house": 0.7516872692108154,
+    "ho_chi_minh_mausoleum": 0.7123716282844543,
+    "japanese_covered_bridge": 0.6248897123336792,
+    "ngo_mon_gate": 0.6001661229133606,
+    "one_pillar_pagoda": 0.7690629768371582,
+    "reunification_palace": 0.7888253140449524,
+    "saigon_central_post_office": 0.7565257954597473,
+    "saigon_notre_dame": 0.690841178894043,
+    "temple_of_literature": 0.7034091162681579,
+    "the_huc_bridge": 0.6591267395019531,
+    "thien_mu_pagoda": 0.6576793599128723,
+    "truong_tien_bridge": 0.6384785580635071
+  },
+  "development": {
+    "split": "val",
+    "n": 77,
+    "class_counts": {
+      "ben_thanh_market": 3,
+      "dragon_bridge": 5,
+      "golden_bridge": 3,
+      "hanoi_opera_house": 9,
+      "ho_chi_minh_mausoleum": 6,
+      "japanese_covered_bridge": 3,
+      "ngo_mon_gate": 6,
+      "one_pillar_pagoda": 4,
+      "reunification_palace": 3,
+      "saigon_central_post_office": 4,
+      "saigon_notre_dame": 2,
+      "temple_of_literature": 10,
+      "the_huc_bridge": 6,
+      "thien_mu_pagoda": 5,
+      "truong_tien_bridge": 8
+    },
+    "similarity_quantile": 0.05,
+    "similarity_slack": 0.02,
+    "similarity_floor": 0.6
+  },
+  "limitation": "Heuristic thresholds from a small known-only validation set; no independent OOD-dev/OOD-test evaluation.",
+  "bundle_sha256": {
+    "best_model.pth": "c27823af4794fe66d39692f733159d7f7f70ff482498e9a896ad34be8a896d9a",
+    "classes.json": "364a3b38d47183397b665c3fe11d4747f0bfed3b81e82d3c59f1052dc5ff8769",
+    "gallery_embeddings.npz": "a07961e153cc712858c595a8ef48f6de5184a0747977a2b39a4682eb93ef8875",
+    "calibration.json": "0efa8d541342500e57156f7108ccdb73d5b563ee7b8c695c978cc1d21d4b6754",
+    "manifest.csv": "76c8c51302c6d5a3f841ff6d6b538632e071d5929a3a242711d03906adc9b59c"
+  }
 }

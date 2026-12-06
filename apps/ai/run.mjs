@@ -9,8 +9,12 @@ const venv = join(cwd, '.venv', windows ? 'Scripts/python.exe' : 'bin/python');
 const localPython = windows && process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, 'Python/bin/python.exe') : '';
 const executable = process.env.AI_PYTHON || (localPython && existsSync(localPython) ? localPython : windows ? 'python' : 'python3');
 const tasks = {
+  'duplicates:vision': ['-X', 'utf8', '../../dataset_duplicates/manage.py'],
+  'train:vision': ['-u', '-m', 'app.scripts.train_landmarks'],
+  'test:tryon': ['-m', 'unittest', 'discover', '-s', 'tests', '-p', 'test_*tryon*.py', '-v'],
   dev: ['main.py', '--reload'], start: ['main.py'],
   index: ['-m', 'app.scripts.index_tours'], test: ['-m', 'unittest', 'discover', '-s', 'tests'],
+  'test:vision': ['-m', 'unittest', 'discover', '-s', 'tests', '-p', 'test_vision*.py', '-v'],
   'test:chatbot': ['-m', 'unittest', 'discover', '-s', 'tests', '-p', 'test_chatbot*.py', '-v'],
   'test:comparison': ['-m', 'unittest', 'discover', '-s', 'tests', '-p', 'test_comparison*.py', '-v'],
 };
@@ -30,7 +34,7 @@ if (task === 'setup') {
     console.error('Python AI dependencies are missing. Run npm run setup --workspace=ai first.');
     process.exit(1);
   }
-  const child = spawn(existsSync(venv) ? venv : executable, tasks[task], { cwd, stdio: 'inherit' });
+  const child = spawn(existsSync(venv) ? venv : executable, [...tasks[task], ...process.argv.slice(3)], { cwd, stdio: 'inherit' });
   for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => child.kill(signal));
   child.on('error', error => { console.error(error.message); process.exitCode = 1; });
   child.on('exit', code => { process.exitCode = code ?? 0; });
