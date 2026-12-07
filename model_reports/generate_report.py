@@ -244,6 +244,12 @@ def make_html(output, bundle, sources, report):
         for split, count in counts.items():
             split_counts[split] = split_counts.get(split, 0) + count
     split_table = "".join(f"<tr><td>{escape(k)}</td><td>{v}</td></tr>" for k, v in split_counts.items())
+    split_description = (
+        "Test được giữ riêng theo thư mục test/ của từng địa điểm. Ảnh hợp lệ trong train/ được chia theo từng lớp: "
+        "75% train, 12,5% validation, 12,5% calibration, làm tròn theo số ảnh. "
+        if config.get("split_mode") == "folders" else
+        "Luồng chia legacy; nếu khởi tạo từ bundle cũ, tập test được bảo toàn theo manifest nguồn. "
+    )
     files = ["classification_report.png", "classification_report.csv", "confusion_matrix.png",
              "confusion_matrix_normalized.png", "confusion_matrix.csv", "training_curves.png",
              "training_history.csv", "summary.json"]
@@ -286,7 +292,7 @@ table{{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}}th
 <tr><td>Khởi tạo</td><td>{escape(config.get('initialization', '—'))}</td></tr>
 <tr><td>Seed</td><td>{config.get('seed', '—')}</td></tr>
 <tr><td>Best validation Macro F1 (khác chỉ số test)</td><td>{summary['best_val_macro_f1']:.4f}</td></tr></tbody></table>
-<p class="muted">Số liệu được đọc từ bundle đã train, không phải từ dataset hiện tại. Khi khởi tạo từ bundle cũ, tập test được bảo toàn theo manifest nguồn. Đây là đánh giá trên bộ dữ liệu nội bộ, chưa phải một bộ test bên ngoài độc lập.</p>
+<p class="muted">Số liệu được đọc từ bundle đã train, không phải từ dataset hiện tại. {split_description}Đây là đánh giá trên bộ dữ liệu nội bộ, chưa phải một bộ test bên ngoài độc lập.</p>
 <p class="path">Checkpoint SHA256: {escape(summary['checkpoint_sha256'])}</p></section>
 <section><h2>Tệp dùng cho báo cáo</h2><p>Ảnh PNG độ phân giải cao có thể chèn trực tiếp vào Word; cũng có thể chụp từng phần trang này.</p><div class="downloads">{links}</div></section>
 </main></body></html>"""

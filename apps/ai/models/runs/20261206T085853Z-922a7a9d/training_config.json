@@ -1,0 +1,193 @@
+{
+  "dataset_root": "D:\\travel_v1\\dataset",
+  "classes": {
+    "ben_thanh_market": "Chợ Bến Thành",
+    "cao_dai_temple": "Tòa Thánh Tây Ninh",
+    "crazy_house": "Biệt thự Hằng Nga",
+    "dalat_railway_station": "Ga Đà Lạt",
+    "dragon_bridge": "Cầu Rồng",
+    "golden_bridge": "Cầu Vàng",
+    "hanoi_opera_house": "Nhà hát Lớn Hà Nội",
+    "ho_chi_minh_mausoleum": "Lăng Chủ tịch Hồ Chí Minh",
+    "japanese_covered_bridge": "Chùa Cầu Hội An",
+    "lam_vien_square": "Quảng trường Lâm Viên",
+    "ngo_mon_gate": "Ngọ Môn Huế",
+    "one_pillar_pagoda": "Chùa Một Cột",
+    "reunification_palace": "Dinh Độc Lập",
+    "saigon_central_post_office": "Bưu điện Trung tâm Sài Gòn",
+    "saigon_notre_dame": "Nhà thờ Đức Bà Sài Gòn",
+    "temple_of_literature": "Văn Miếu – Quốc Tử Giám",
+    "the_huc_bridge": "Cầu Thê Húc",
+    "thien_mu_pagoda": "Chùa Thiên Mụ",
+    "truong_tien_bridge": "Cầu Trường Tiền",
+    "world_coffee_museum": "Bảo tàng Thế giới Cà phê"
+  },
+  "model_version": "resnet50-landmarks20-20261206T085853Z-922a7a9d",
+  "seed": 42,
+  "epochs": 30,
+  "fine_tune_epochs": 10,
+  "batch_size": 16,
+  "learning_rate": 0.001,
+  "fine_tune_lr": 0.0001,
+  "weight_decay": 0.0001,
+  "patience": 7,
+  "workers": 0,
+  "torch_threads": 4,
+  "initialization": "bundle",
+  "initial_bundle": "D:\\travel_v1\\apps\\ai\\models\\resnet50-landmarks15-v2",
+  "device": "cpu",
+  "torch": "2.15.0+cpu",
+  "phash_distance": 6,
+  "split_strategy": "reference_splits_then_filename_test_then_seeded_group_split",
+  "training_scope": "cached_head_then_layer4_and_head",
+  "dataset_report": {
+    "total_files": 1145,
+    "usable_images": 1043,
+    "excluded": {
+      "duplicate_group": 92,
+      "invalid_image": 4,
+      "reference_exclusion": 6
+    },
+    "invalid_files": [
+      {
+        "path": "ben_thanh_market/ben_thanh_market_train_024.jpg",
+        "reason": "invalid_image: Độ phân giải ảnh vượt quá 25 megapixel."
+      },
+      {
+        "path": "reunification_palace/reunification_palace_train_027.jpg",
+        "reason": "invalid_image: Độ phân giải ảnh vượt quá 25 megapixel."
+      },
+      {
+        "path": "the_huc_bridge/the_huc_bridge_train_020.jpg",
+        "reason": "invalid_image: Chỉ hỗ trợ ảnh JPEG, PNG hoặc WEBP."
+      },
+      {
+        "path": "thien_mu_pagoda/thien_mu_pagoda_train_041.jpg",
+        "reason": "invalid_image: Độ phân giải ảnh vượt quá 25 megapixel."
+      }
+    ],
+    "classes": {
+      "ben_thanh_market": {
+        "train": 54,
+        "test": 5,
+        "val": 3,
+        "calibration": 3
+      },
+      "cao_dai_temple": {
+        "calibration": 12,
+        "test": 19,
+        "train": 51,
+        "val": 12
+      },
+      "crazy_house": {
+        "test": 16,
+        "train": 42,
+        "val": 10,
+        "calibration": 10
+      },
+      "dalat_railway_station": {
+        "train": 24,
+        "test": 8,
+        "val": 5,
+        "calibration": 5
+      },
+      "dragon_bridge": {
+        "test": 9,
+        "train": 27,
+        "calibration": 5,
+        "val": 5
+      },
+      "golden_bridge": {
+        "test": 1,
+        "train": 15,
+        "val": 1,
+        "calibration": 3
+      },
+      "hanoi_opera_house": {
+        "test": 15,
+        "train": 49,
+        "val": 8,
+        "calibration": 9
+      },
+      "ho_chi_minh_mausoleum": {
+        "test": 10,
+        "train": 35,
+        "val": 6,
+        "calibration": 5
+      },
+      "japanese_covered_bridge": {
+        "test": 6,
+        "calibration": 3,
+        "val": 3,
+        "train": 17
+      },
+      "lam_vien_square": {
+        "train": 30,
+        "calibration": 6,
+        "test": 10,
+        "val": 6
+      },
+      "ngo_mon_gate": {
+        "test": 11,
+        "train": 31,
+        "calibration": 6,
+        "val": 6
+      },
+      "one_pillar_pagoda": {
+        "test": 8,
+        "train": 22,
+        "val": 4,
+        "calibration": 4
+      },
+      "reunification_palace": {
+        "test": 5,
+        "train": 20,
+        "calibration": 3,
+        "val": 3
+      },
+      "saigon_central_post_office": {
+        "test": 8,
+        "train": 23,
+        "val": 4,
+        "calibration": 4
+      },
+      "saigon_notre_dame": {
+        "test": 4,
+        "val": 2,
+        "train": 13,
+        "calibration": 1
+      },
+      "temple_of_literature": {
+        "test": 15,
+        "train": 44,
+        "calibration": 9,
+        "val": 9
+      },
+      "the_huc_bridge": {
+        "test": 11,
+        "train": 31,
+        "val": 6,
+        "calibration": 6
+      },
+      "thien_mu_pagoda": {
+        "test": 11,
+        "train": 29,
+        "calibration": 4,
+        "val": 5
+      },
+      "truong_tien_bridge": {
+        "test": 14,
+        "train": 45,
+        "val": 7,
+        "calibration": 6
+      },
+      "world_coffee_museum": {
+        "train": 25,
+        "test": 9,
+        "calibration": 6,
+        "val": 6
+      }
+    }
+  },
+  "initial_checkpoint_sha256": "c27823af4794fe66d39692f733159d7f7f70ff482498e9a896ad34be8a896d9a"
+}

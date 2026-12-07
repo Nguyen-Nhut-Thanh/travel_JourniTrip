@@ -1,0 +1,7 @@
+{
+  "best_epoch": 36,
+  "best_val_macro_f1": 0.9580491781234741,
+  "train_seconds": 472.5421322999998,
+  "embedding_dim": 2048,
+  "checkpoint_sha256": "a0d472d2a43ecc05762f6518d8f9b36cf7a0114b9317617b2e40b8cb3c5f8173"
+}

@@ -18,9 +18,6 @@ __pycache__/
 # Datasets and generated model/report files
 dataset/
 /dataset_duplicates/runs/
-/apps/ai/models/runs/
-/apps/ai/models/active_model.json
-/apps/ai/models/.active-*.json
 /model_reports/output/
 /model_reports/.cache/
 

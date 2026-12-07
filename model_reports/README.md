@@ -48,7 +48,7 @@ Mở file `model_reports/output/20261206T085853Z-922a7a9d/report.html` bằng tr
 - Coverage là tỷ lệ ảnh được bộ lọc chấp nhận. Accepted accuracy chỉ là độ chính xác trên phần ảnh được chấp nhận, không phải độ chính xác toàn bộ tập test.
 - Không có bảng Precision/Recall/F1 **sau lọc** từ dữ liệu lưu hiện tại; không suy diễn bảng đó từ ma trận trước lọc.
 - Không bao gồm nhánh OpenAI fallback và kết quả tìm tour. Chưa đánh giá OOD độc lập.
-- Khi warm-start từ model cũ, pipeline giữ split theo manifest nguồn. Tập test này thuộc bộ dữ liệu nội bộ, không được gọi là bộ test bên ngoài độc lập.
+- Với chế độ `folders` mới, báo cáo ghi rõ test được dành riêng bằng thư mục và phần train được chia 75% / 12,5% / 12,5%. Với luồng legacy khởi tạo từ bundle cũ, pipeline giữ split theo manifest nguồn. Các tập test này thuộc bộ dữ liệu nội bộ, không được gọi là bộ test bên ngoài độc lập.
 - Báo cáo dùng số liệu lưu trong bundle của lần train đó; thêm hoặc xóa ảnh trong `dataset/` sau khi train không thay đổi số liệu báo cáo.
 - Công cụ mặc định chọn **lần train hoàn tất mới nhất**, có thể khác model đang được dịch vụ AI sử dụng. Tên bundle nguồn luôn được in trên terminal và trên báo cáo. Dùng `--bundle` nếu cần chọn cố định.
 

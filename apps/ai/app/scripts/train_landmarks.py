@@ -18,12 +18,17 @@ from torchvision import transforms
 
 from app.modules.vision.bundles import AI_DIR, MODELS_DIR, REPO_ROOT, activate_bundle, resolve_bundle
 from app.modules.vision.landmark_model import (
-    PREPROCESSING, build_model, decode_image_bytes, device_for, eval_transform,
+    PREPROCESSING, WEIGHTS, build_model, decode_image_bytes, device_for, eval_transform,
     extract_features, file_sha256, read_json,
 )
 from app.modules.vision.predictor import LandmarkPredictor
 from app.modules.vision.rejection import assess, bind_policy, fit_policy, gallery_scores
-from app.modules.vision.training_data import SPLITS, dataset_report, prepare_dataset
+from app.modules.vision.training_data import (
+    SPLITS, TRAIN_POOL_FRACTIONS, FOLDER_SPLIT_STRATEGY, LEGACY_SPLIT_STRATEGY,
+    dataset_report, prepare_dataset,
+)
+
+IMAGENET_CACHE_DIR = AI_DIR / "models" / ".torch-cache"
 
 
 def write_json(path, value):
@@ -73,6 +78,9 @@ def classification_metrics(logits, labels, n_classes):
 
 def initial_model(classes, initialization, source, device):
     if initialization != "bundle":
+        if initialization == "imagenet":
+            torch.hub.set_dir(str(IMAGENET_CACHE_DIR))
+            print(f"Loading {WEIGHTS} (download on first use); cache: {IMAGENET_CACHE_DIR}", flush=True)
         return build_model(len(classes), pretrained=initialization == "imagenet").to(device)
     predictor = LandmarkPredictor(bundle=source, device=str(device))
     model = predictor.model
@@ -109,8 +117,11 @@ def train(args, classes, rows, report, source):
               "weight_decay": args.weight_decay, "patience": args.patience,
               "workers": args.workers, "torch_threads": args.torch_threads,
               "initialization": args.init, "initial_bundle": str(source) if args.init == "bundle" else None,
+              "initial_weights": str(WEIGHTS) if args.init == "imagenet" else args.init,
               "device": str(device), "torch": str(torch.__version__), "phash_distance": args.phash_distance,
-              "split_strategy": "reference_splits_then_filename_test_then_seeded_group_split",
+              "split_mode": args.split_mode,
+              "split_strategy": FOLDER_SPLIT_STRATEGY if args.split_mode == "folders" else LEGACY_SPLIT_STRATEGY,
+              "train_pool_fractions": TRAIN_POOL_FRACTIONS if args.split_mode == "folders" else None,
               "training_scope": "cached_head_then_layer4_and_head", "dataset_report": report}
     if args.init == "bundle":
         config["initial_checkpoint_sha256"] = file_sha256(source / "best_model.pth")
@@ -244,7 +255,10 @@ def parser():
     result.add_argument("--classes", default=str(AI_DIR / "training" / "landmarks.json"))
     result.add_argument("--output", help="New output directory; paths are relative to repository root")
     result.add_argument("--model-version")
-    result.add_argument("--init", choices=("bundle", "imagenet", "random"), default="bundle")
+    result.add_argument("--init", choices=("bundle", "imagenet", "random"), default="imagenet",
+                        help="Default: fresh ImageNet weights, never the previously trained landmark model")
+    result.add_argument("--split-mode", choices=("folders", "legacy"), default="folders",
+                        help="Default: class/train and class/test; split only train into 75/12.5/12.5")
     result.add_argument("--initial-bundle", help="Warm-start bundle; defaults to the active/shipped bundle")
     result.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
     result.add_argument("--epochs", type=int, default=30, help="Epochs training the classifier on cached features")
@@ -280,18 +294,31 @@ def main(argv=None):
             or args.workers < 0 or args.torch_threads < 1 or not 0 <= args.phash_distance <= 16
             or not 0 < args.learning_rate < 1 or not 0 < args.fine_tune_lr < 1 or not 0 <= args.weight_decay < 1):
         command.error("Invalid training parameters")
-    source = repo_path(args.initial_bundle) if args.initial_bundle else resolve_bundle().resolve()
+    if args.split_mode == "folders" and args.init == "bundle":
+        command.error("Manual train/test folders require --init imagenet (default) or random. Bundle warm-start requires --split-mode legacy to preserve its original hold-outs.")
+    if args.initial_bundle and args.init != "bundle":
+        command.error("--initial-bundle requires --init bundle")
+    source = None
     reference = []
     if args.init == "bundle":
+        source = repo_path(args.initial_bundle) if args.initial_bundle else resolve_bundle().resolve()
         with (source / "manifest.csv").open(encoding="utf-8-sig", newline="") as handle:
             reference = list(csv.DictReader(handle))
     classes, rows = prepare_dataset(repo_path(args.dataset), read_json(repo_path(args.classes)), args.seed,
-                                    reference, args.phash_distance)
+                                    reference, args.phash_distance, split_mode=args.split_mode)
     report = dataset_report(classes, rows)
+    report.update({"split_mode": args.split_mode, "initialization": args.init,
+                   "train_pool_fractions": TRAIN_POOL_FRACTIONS if args.split_mode == "folders" else None})
     print(json.dumps(report, ensure_ascii=False, indent=2), flush=True)
     if not args.dry_run:
         train(args, classes, rows, report, source)
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (ValueError, OSError) as error:
+        if hasattr(sys.stderr, "reconfigure"):
+            sys.stderr.reconfigure(encoding="utf-8")
+        print(f"Không thể chạy train/kiểm tra dữ liệu: {error}", file=sys.stderr)
+        sys.exit(1)

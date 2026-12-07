@@ -1,0 +1,13 @@
+{
+  "temperature": 1.2999999523162842,
+  "calibrated": true,
+  "method": "temperature_scaling_grid",
+  "n": 98,
+  "split": "calibration",
+  "bounds": [
+    0.5,
+    10.0
+  ],
+  "nll_before": 0.1285717785358429,
+  "nll_after": 0.123646080493927
+}

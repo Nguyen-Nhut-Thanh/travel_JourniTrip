@@ -98,6 +98,21 @@ Lệnh mặc định chỉ kiểm tra cấu trúc dữ liệu, không gọi prov
 
 Dữ liệu đặt ở `dataset/` tại gốc repository, mỗi thư mục con là một `class_key`. Cấu hình tên hiển thị tại `apps/ai/training/landmarks.json` hiện có 20 địa điểm. Khi thêm địa điểm mới, thêm tên vào file này và tỉnh/thành, aliases vào `LANDMARK_CITY_MAP` trong `app/modules/vision/landmark_model.py` để chatbot tìm tour đúng khu vực.
 
+Cấu trúc mặc định từ lần cấu hình ngày 07/12/2026:
+
+```text
+dataset/
+  ben_thanh_market/
+    train/
+    test/
+  golden_bridge/
+    train/
+    test/
+  ...
+```
+
+Thư mục `test/` của từng địa điểm được giữ riêng để đánh giá cuối cùng. Chỉ các ảnh hợp lệ, độc lập trong `train/` được chia cố định theo seed và từng lớp: **75% train, 12,5% validation, 12,5% calibration**; số ảnh được làm tròn ở từng lớp. Tên file cũ có `_train_` hoặc `_test_` không quyết định tập nữa, thư mục chứa ảnh mới là nguồn quyết định. Không tự chuyển ảnh từ `train/` sang bổ sung `test/`. Mọi lớp cần có ảnh test và ít nhất 3 ảnh train độc lập.
+
 Chạy từ gốc repository:
 
 ```powershell
@@ -119,11 +134,15 @@ npm run ai:train -- --activate-bundle apps/ai/models/runs/<ten-lan-train>
 npm run ai:train -- --activate-bundle apps/ai/models/resnet50-landmarks15-v2
 ```
 
-Nếu chưa cài môi trường AI: `npm run setup --workspace=ai`. Lệnh train chạy cục bộ, không gọi OpenAI hay database. Mặc định tận dụng checkpoint hiện tại, giữ nguyên trọng số các lớp cũ và khởi tạo đầu phân loại cho lớp mới. Giai đoạn đầu chỉ train đầu phân loại bằng feature đã cache; giai đoạn sau fine-tune `layer4` và đầu phân loại. Chọn checkpoint theo macro F1 của validation, có early stopping. Mặc định tự chọn CUDA nếu PyTorch nhận GPU, nếu không dùng CPU.
+Nếu chưa cài môi trường AI: `npm run setup --workspace=ai`. Lệnh train không gọi OpenAI hay database. **Mặc định khởi tạo mới từ `ResNet50_Weights.IMAGENET1K_V2` của torchvision**, tạo đầu phân loại địa điểm mới; không nạp checkpoint địa điểm đã train trước đó và không đọc manifest của model đang phục vụ. Trọng số ImageNet được tải lần đầu rồi cache tại `apps/ai/models/.torch-cache/checkpoints/`, được Git bỏ qua. Cần Internet ở lần tải đầu; không tự chuyển sang model địa điểm cũ nếu tải thất bại. `npm run ai:dataset:check` chỉ kiểm tra ảnh và cách chia, không tải trọng số.
 
-Có thể dùng `--initial-bundle <duong-dan>` để chỉ rõ checkpoint nguồn. `--init imagenet` train lại từ trọng số ImageNet, cần tải trọng số torchvision lần đầu nếu chưa cache; `--init random` chỉ dành cho kiểm tra pipeline. `--dataset`, `--classes`, `--output` nhận đường dẫn tuyệt đối hoặc tương đối từ gốc repo. `--output` phải là thư mục chưa tồn tại để không ghi đè lần train trước.
+Giai đoạn đầu chỉ train đầu phân loại bằng feature đã cache; giai đoạn sau fine-tune `layer4` và đầu phân loại. Chọn checkpoint theo macro F1 của validation, có early stopping. Mặc định tự chọn CUDA nếu PyTorch nhận GPU, nếu không dùng CPU. Các file model cũ và lựa chọn model đang phục vụ được giữ nguyên cho đến khi dùng `--activate` hoặc `--activate-bundle`.
 
-Bộ chia đọc được JPEG/PNG/WebP, kiểm tra ảnh bằng cùng decoder với API, loại ảnh lỗi và gom ảnh trùng bằng SHA256/pHash trước khi chia. Những ảnh trùng nhưng khác nhãn bị loại cả nhóm. Với warm-start, giữ split và những ảnh đã loại trong manifest nguồn khi hash ảnh còn khớp, kể cả ảnh đổi tên; nhóm trùng có split nguồn mâu thuẫn bị loại để tránh rò dữ liệu. Ảnh có `_test_` hoặc trong thư mục `test/` được giữ làm test nếu không có split nguồn. Những ảnh chưa có split được chia cố định theo seed; mọi lớp phải có đủ ảnh độc lập cho train, validation, calibration và test. Dry-run in số lượng từng lớp và danh sách ảnh lỗi; manifest ghi chi tiết lý do loại từng ảnh.
+`--init imagenet` và `--split-mode folders` là mặc định. `--init random` chỉ dành cho kiểm tra pipeline. `--dataset`, `--classes`, `--output` nhận đường dẫn tuyệt đối hoặc tương đối từ gốc repo. `--output` phải là thư mục chưa tồn tại để không ghi đè lần train trước.
+
+Bộ chia đọc được JPEG/PNG/WebP, kiểm tra ảnh bằng cùng decoder với API. Trong `train/`, ảnh lỗi được ghi lý do loại, ảnh trùng được gom theo SHA256/pHash trước khi chia để không lọt sang nhiều tập; nhóm khác nhãn bị loại. Nếu ảnh lỗi hoặc nhóm trùng/gần trùng chạm vào `test/`, lệnh dừng và chỉ rõ đường dẫn để bạn sửa dữ liệu, không âm thầm bớt ảnh test hoặc đẩy ảnh train sang test. Dry-run in tổng số và số ảnh từng lớp/từng tập cùng danh sách ảnh lỗi; manifest ghi chi tiết lý do loại từng ảnh. Bộ chia không di chuyển hay xóa file gốc.
+
+Luồng cũ chỉ còn dùng khi chọn rõ `--split-mode legacy`. Nếu cần tiếp tục một checkpoint địa điểm cũ, phải dùng cả `--split-mode legacy --init bundle`, có thể thêm `--initial-bundle <duong-dan>`; luồng này giữ split và những ảnh đã loại trong manifest nguồn khi hash còn khớp, kể cả ảnh đổi tên. Không dùng luồng legacy để đánh giá bộ test vừa chia lại. `--init bundle` bị từ chối trong chế độ thư mục mới để tránh dùng các ảnh checkpoint cũ từng học làm test.
 
 Mỗi lần train xuất riêng vào `apps/ai/models/runs/<thoi-gian>-<id>/`: checkpoint, classes, preprocessing, cấu hình train, manifest, history, gallery chỉ từ tập train, calibration chỉ từ tập calibration, thresholds chỉ từ validation và metrics chỉ trên test. Bundle được nạp và thử dự đoán bằng `LandmarkPredictor` trước khi ghi `complete.json`. `--activate` chỉ cập nhật `models/active_model.json` sau khi bộ model được kiểm tra thành công; khởi động lại dịch vụ AI để dùng model mới. Các lần train và lựa chọn model cục bộ được Git bỏ qua.
 
