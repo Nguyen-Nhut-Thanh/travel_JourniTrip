@@ -160,11 +160,19 @@ export class FlashDealsService {
                 },
             },
             orderBy: { end_date: 'asc' },
-            take: limit,
         });
-        const items: FlashDealItem[] = deals.map((deal) => {
+        // Apply each tour's booking cutoff before limiting the home-page results.
+        const availableDeals = deals.filter((deal) => {
+            const schedule = deal.tour_schedules;
+            const cutOffMs = (schedule.tours.cut_off_hours ?? 24) * 60 * 60 * 1000;
+            return schedule.start_date.getTime() - now.getTime() >= cutOffMs
+                && schedule.quota > schedule.booked_count;
+        }).slice(0, limit);
+        const items: FlashDealItem[] = availableDeals.map((deal) => {
             const schedule = deal.tour_schedules;
             const tour = schedule.tours as FlashDealTourRecord;
+            const bookingClosesAt = schedule.start_date.getTime()
+                - (schedule.tours.cut_off_hours ?? 24) * 60 * 60 * 1000;
             const originalPrice = toNumber(schedule.tour_schedule_prices[0]?.price ?? schedule.price);
             const discountValue = toNumber(deal.discount_value);
             const salePrice = this.roundToThousand(applyDiscount(originalPrice, deal.discount_type, discountValue));
@@ -192,7 +200,7 @@ export class FlashDealsService {
                 discount_type: deal.discount_type,
                 seats_left: seatsLeft,
                 discount_percent: discountPercent,
-                countdown_to: deal.end_date.toISOString(),
+                countdown_to: new Date(Math.min(deal.end_date.getTime(), bookingClosesAt)).toISOString(),
                 link: `/tours/${tour.tour_id}`,
                 promotion_info: schedule.tour_schedule_amenities[0]?.content || null,
                 transport_type: tour.transports?.name || null,
